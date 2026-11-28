@@ -99,6 +99,7 @@ nav button{font-size:11px}
 .pad button{height:58px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:24px;font-weight:600}
 .pad button.pk2{color:var(--mut);font-size:20px}.pad button:active{transform:scale(.96)}
 #myes:disabled{opacity:.45}
+.cai .tcol{width:72px;flex:none;text-align:right}span.tcol{display:inline-block}
 .frac{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
 #hweeks h3{flex-wrap:wrap;gap:4px}.dup{font-size:12px;text-transform:none;letter-spacing:0}.dup .lnk{font-size:12px;padding:0}
 #detail summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:6px 0;font-variant-numeric:tabular-nums}
@@ -692,7 +693,7 @@ function renderProds() {
   const it = q => '<div class="it" data-id="' + (q.id || "") + '"><input data-k="nom" placeholder="Nom (ex. Brut Tradition)" value="' + escH(q.nom) + '" style="grid-column:1/-1">' +
     '<label>Prix € <input inputmode="decimal" data-k="prix" value="' + (q.prix != null ? (q.prix / 100).toFixed(2).replace(".", ",") : "") + '"></label><label>Ordre <input type="number" data-k="ordre" value="' + escH(q.ordre) + '"></label>' +
     '<label><input type="checkbox" data-k="actif"' + (q.actif === false ? "" : " checked") + "> Actif</label><button class='lnk' data-psave style='text-align:right'>" + (q.id ? "Enregistrer" : "Créer") + "</button></div>";
-  $("prods").innerHTML = "<b>Produits (caisse)</b><div style='font-size:13px;color:var(--mut)'>Cuvées en bouteille 75 cl et prix général. Les prix propres à un événement (bouteille et coupe) se règlent dans Caisse → Compteur → Tarifs. Un produit inactif disparaît de la caisse.</div>" +
+  $("prods").innerHTML = "<b>Produits (caisse)</b><div style='font-size:13px;color:var(--mut)'>Cuvées en bouteille 75 cl et prix général. Les prix propres à un événement (bouteille bar, bouteille à emporter, coupe) se règlent dans Caisse → Compteur → Tarifs. Un produit inactif disparaît de la caisse.</div>" +
     ADM.prods.map(q => fold("p" + q.id, "<span" + (q.actif ? "" : " style='color:var(--mut)'") + ">" + escH(q.nom) + "</span><small>" + (q.prix / 100).toFixed(2).replace(".", ",") + " €" + (q.actif ? "" : " · inactif") + "</small>", it(q))).join("") +
     fold("p-new", "<span class='add'>＋ Nouveau produit</span>", it({ actif: true }));
 }

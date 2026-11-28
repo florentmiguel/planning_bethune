@@ -46,7 +46,7 @@ Chacun peut exporter **son détail** (ou celui d'une personne qu'il voit) en .xl
 | Planning | tous | horaires prévus de la semaine, jour par jour (salarié : lui ; responsable : lui + salariés ; admin : tous) |
 | Pointages | responsables, admin | corriger les heures réellement pointées |
 | Horaires | admin | saisir les horaires **prévus** (créneau unique ou fractionné) et copier une semaine |
-| Caisse | responsables, admin | **Compteur** : ventes coupe / bouteille, bar / à emporter, quantité au pavé numérique, prix par événement (sans encaissement). **Comptage du soir** : fond, billets, pièces, CB, chèques, stock par cuvée, écarts caisse − compteur et caisse − stock, validation, journal Excel |
+| Caisse | responsables, admin | **Compteur** : ventes coupe / bouteille, bar / à emporter, quantité au pavé numérique, prix par événement, caution des verres prise / rendue en espèces ou CB (sans encaissement). **Comptage du soir** : fond, billets, pièces, CB, chèques, stock par cuvée, écart caisse − compteur, contrôle des quantités par le stock, validation, journal Excel |
 | Totaux | tous | totaux, détail dépliant, exports Excel |
 | Admin | admin | événements, équipes, comptes, produits (cuvées et prix) |
 
@@ -58,3 +58,10 @@ Menu ☰ (en haut à droite) : Notice et Données personnelles — information d
 
 ## Sécurité
 Tables fermées (RLS sans politique) ; la clé publique ne donne accès qu'aux fonctions `ptg_*`, qui vérifient le code, l'événement et les droits. Toute modification est tracée avec son auteur dans `pointages_log`.
+
+## Maintien en éveil de Supabase (plan gratuit)
+Supabase met en pause un projet gratuit sans activité en base pendant environ 7 jours. Le fichier `.github/workflows/maintien-supabase.yml` appelle tous les 3 jours la fonction `ptg_ping` (simple lecture).
+1. Relancer `supabase/fonctions.sql` (crée `ptg_ping`).
+2. GitHub → Settings → Secrets and variables → Actions → New repository secret : `SUPABASE_URL` et `SUPABASE_KEY` (clé Publishable, jamais la clé secrète).
+3. Onglet Actions → « Maintien Supabase » → Run workflow pour tester (coche verte attendue).
+Sur un dépôt public, GitHub désactive les tâches planifiées après 60 jours sans activité sur le dépôt : réactiver depuis l'onglet Actions si un e-mail le signale.
