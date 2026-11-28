@@ -6,11 +6,14 @@
 <title>Planning Événements</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Planning">
-<meta name="theme-color" content="#1f6f4a">
+<meta name="theme-color" content="#123f24">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>document.write('<script src="config.js?' + Date.now() + '"><\/script>');</script>
 <script src="xlsx.js"></script>
+<script src="aide.js"></script>
+<script src="caisse.js"></script>
 <style>
 :root{--bg:#f4f3ef;--card:#fff;--ink:#1c1c1a;--mut:#6f6d66;--line:#e3e1da;--acc:#1f6f4a;--acc2:#e7f2ec;--warn:#b4541a;--warn2:#fbeee4;--r:16px}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1f1e1c;--ink:#f1efe8;--mut:#a09d94;--line:#34322e;--acc:#4fb784;--acc2:#1d3328;--warn:#e88a4f;--warn2:#3a2a1f}}
@@ -75,6 +78,27 @@ body.test #testbar{display:block}
 .vrow{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .vrow b{text-align:right;font-weight:600}.vrow.me span{font-weight:700;color:var(--acc)}
 nav button{font-size:11px}
+.mi{display:block;width:100%;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;padding:13px 16px;border-top:1px solid var(--line)}.mi:first-child{border-top:0}
+.aidetxt{font-size:15px;line-height:1.5;padding:0 0 10px 16px}.aidetxt p{margin:6px 0}.aidetxt ul{padding-left:18px;margin:6px 0}.aidetxt li{margin:4px 0}
+.cai .ch{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.cai .li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.cai .li.big2{font-size:18px;font-weight:700}.cai .li.add input{flex:1}
+.cai input{font:inherit;font-size:16px;padding:7px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);min-width:0}
+.cnt td{padding:4px 2px;border-bottom:1px solid var(--line)}.cnt td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.stp{display:flex;gap:6px;align-items:center;justify-content:center}.stp input{width:58px;text-align:center}
+.stp button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px}
+.stk th,.stk td{padding:5px 3px;text-align:center;font-variant-numeric:tabular-nums}.stk td:first-child{text-align:left}.stk input{width:56px;text-align:center}
+.cai input:disabled,.stp button:disabled{opacity:.55}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.vt{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:96px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit}
+.vt b{font-size:15px;padding-right:34px}.vt small{color:var(--mut);font-size:12px}.vt .vp{font-size:21px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}.vt .vx{color:var(--acc);font-weight:600}
+.vt .vn{position:absolute;top:8px;right:8px;background:var(--acc2);color:var(--acc);border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700}
+.vt:active{transform:scale(.97)}.vt.pend{opacity:.5}.vt:disabled{opacity:.55}
+.pad-q{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;margin:6px 0 0}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.pad button{height:58px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:24px;font-weight:600}
+.pad button.pk2{color:var(--mut);font-size:20px}.pad button:active{transform:scale(.96)}
+#myes:disabled{opacity:.45}
 .frac{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
 #hweeks h3{flex-wrap:wrap;gap:4px}.dup{font-size:12px;text-transform:none;letter-spacing:0}.dup .lnk{font-size:12px;padding:0}
 #detail summary{display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer;list-style:none;padding:6px 0;font-variant-numeric:tabular-nums}
@@ -99,8 +123,14 @@ nav button{font-size:11px}
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1 id="ttl">Planning Événements</h1>
+  <header style="position:relative">
+    <button id="menu" aria-label="Menu" style="position:absolute;right:0;top:-6px;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div id="menupop" class="hide" style="position:absolute;right:0;top:38px;z-index:8;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);min-width:210px;overflow:hidden">
+      <button class="mi" data-go="notice">Notice</button>
+      <button class="mi" data-go="rgpd">Données personnelles</button>
+      <button class="mi" data-go="logout" style="color:var(--warn)">Changer de code / se déconnecter</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;padding-right:46px"><img src="logo.png" alt="" width="36" height="36" style="border-radius:50%;flex:none"><h1 id="ttl" style="margin:0">Planning Événements</h1></div>
     <select id="evsel" class="hide" style="margin-top:8px;width:100%;font:inherit;font-size:16px;font-weight:600;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)"></select>
     <div class="sync"><span class="dot" id="dot"></span><span id="synctxt">Connexion…</span></div>
     <div class="sync" id="who" style="font-weight:600"></div>
@@ -136,6 +166,8 @@ nav button{font-size:11px}
 
   <section id="v-planning" class="hide"><div class="wk" id="weeks"></div></section>
 
+  <section id="v-caisse" class="hide"><div id="caisse"></div></section>
+
   <section id="v-horaires" class="hide">
     <div class="note" style="background:var(--acc2);color:var(--acc);margin:4px 0 0">Horaires <b>prévus</b>. Le salarié les voit dans son onglet Pointer. Enregistrement automatique à chaque saisie.</div>
     <div class="wk" id="hweeks"></div>
@@ -148,12 +180,15 @@ nav button{font-size:11px}
       <button class="big" id="exp">Télécharger le planning complet (.xlsx)</button>
       <div class="msg" id="emsg">Toutes les personnes de l'événement, avec formules et totaux.</div>
     </div>
-    <div style="text-align:center;margin-top:18px"><button class="lnk" id="logout">Changer de code / se déconnecter</button></div>
+    <button class="hide" id="logout"></button>
   </section>
+
+  <section id="v-aide" class="hide"><button class="lnk" id="aideback">← Retour</button><div id="aide"></div></section>
 
   <section id="v-admin" class="hide">
     <div class="card adm" id="periodes"></div>
     <div class="card adm" id="users"></div>
+    <div class="card adm" id="prods"></div>
   </section>
 </div>
 
@@ -162,6 +197,7 @@ nav button{font-size:11px}
   <button data-v="vue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg>Planning</button>
   <button data-v="planning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Pointages</button>
   <button data-v="horaires" class="hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M12 13v3l2 1.5"/></svg>Horaires</button>
+  <button data-v="caisse" class="hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v4M18 10v4"/></svg>Caisse</button>
   <button data-v="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3"/></svg>Totaux</button>
   <button data-v="admin" class="hide"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 8h5M19.5 5.5v5"/></svg>Admin</button>
 </nav>
@@ -263,6 +299,8 @@ function applyWho() {
   $("admin").classList.toggle("hide", role() !== "admin");
   document.querySelector('nav button[data-v="admin"]').classList.toggle("hide", role() !== "admin");
   document.querySelector('nav button[data-v="horaires"]').classList.toggle("hide", role() !== "admin");
+  document.querySelector('nav button[data-v="caisse"]').classList.toggle("hide", !(role() === "admin" || role() === "responsable"));
+  if (role() === "salarie" && view === "caisse") go("pointer");
   if (role() !== "admin" && (view === "admin" || view === "horaires")) go("pointer");
   planKey = ""; horKey = ""; renderAll();
 }
@@ -342,7 +380,7 @@ $("lok").onclick = async () => {
     WHO = await rpc("ptg_me");
     REAL = {}; dirty = {}; DATA = null; EVT = 0; if (!TEST) recs = REAL; saveLocal();
     ls.set("ptg-code", CODE); ls.set("ptg-who", JSON.stringify(WHO)); ls.del("ptg-me-uid");
-    $("login").classList.add("hide"); applyWho(); pull();
+    $("login").classList.add("hide"); applyWho(); pull(); rgpdFirst();
   } catch (e) { $("lmsg").textContent = explain(e); }
   finally { b.disabled = false; b.textContent = "Valider"; }
 };
@@ -614,11 +652,12 @@ async function loadAdmin(force) {
   if (ADM.loading) return;
   if (!force && ADM.users && ADM.evts) return renderAdmin();
   ADM.loading = true;
-  try { [ADM.users, ADM.evts] = await Promise.all([rpc("ptg_users"), rpc("ptg_evenements")]); }
+  try { [ADM.users, ADM.evts, ADM.prods] = await Promise.all([rpc("ptg_users"), rpc("ptg_evenements"), rpc("ptg_produits")]); }
   catch (e) { ADM.msgU = ADM.msgE = explain(e); }
   ADM.loading = false; renderAdmin();
 }
 function renderAdmin() {
+  renderProds();
   const sel = (v, opts) => opts.map(([k, l]) => '<option value="' + k + '"' + (String(k) === String(v == null ? "" : v) ? " selected" : "") + ">" + l + "</option>").join("");
   const users = (ADM.users || []).filter(u => u.actif);
   if (!$("periodes").contains(document.activeElement)) {
@@ -647,6 +686,27 @@ function renderAdmin() {
   }
 }
 for (const id of ["periodes", "users"]) $(id).addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.key) ADM.open[e.target.dataset.key] = e.target.open; }, true);
+// produits (cuvées) vendus en caisse : nom, prix, ordre, actif
+function renderProds() {
+  if (!ADM.prods || $("prods").contains(document.activeElement)) return;
+  const it = q => '<div class="it" data-id="' + (q.id || "") + '"><input data-k="nom" placeholder="Nom (ex. Brut Tradition)" value="' + escH(q.nom) + '" style="grid-column:1/-1">' +
+    '<label>Prix € <input inputmode="decimal" data-k="prix" value="' + (q.prix != null ? (q.prix / 100).toFixed(2).replace(".", ",") : "") + '"></label><label>Ordre <input type="number" data-k="ordre" value="' + escH(q.ordre) + '"></label>' +
+    '<label><input type="checkbox" data-k="actif"' + (q.actif === false ? "" : " checked") + "> Actif</label><button class='lnk' data-psave style='text-align:right'>" + (q.id ? "Enregistrer" : "Créer") + "</button></div>";
+  $("prods").innerHTML = "<b>Produits (caisse)</b><div style='font-size:13px;color:var(--mut)'>Cuvées en bouteille 75 cl et prix général. Les prix propres à un événement (bouteille et coupe) se règlent dans Caisse → Compteur → Tarifs. Un produit inactif disparaît de la caisse.</div>" +
+    ADM.prods.map(q => fold("p" + q.id, "<span" + (q.actif ? "" : " style='color:var(--mut)'") + ">" + escH(q.nom) + "</span><small>" + (q.prix / 100).toFixed(2).replace(".", ",") + " €" + (q.actif ? "" : " · inactif") + "</small>", it(q))).join("") +
+    fold("p-new", "<span class='add'>＋ Nouveau produit</span>", it({ actif: true }));
+}
+$("prods").addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.key) ADM.open[e.target.dataset.key] = e.target.open; }, true);
+$("prods").addEventListener("click", async e => {
+  const b = e.target.closest("[data-psave]"); if (!b) return;
+  const box = b.closest(".it"), v = k => box.querySelector('[data-k="' + k + '"]'), id = box.dataset.id ? +box.dataset.id : null;
+  const prix = Math.round(parseFloat(String(v("prix").value).replace(",", ".")) * 100);
+  try {
+    await rpc("ptg_produit_save", { p_id: id, p_nom: v("nom").value, p_prix_cts: isNaN(prix) ? null : prix, p_ordre: v("ordre").value ? +v("ordre").value : null, p_actif: v("actif").checked });
+    if (!id) ADM.open["p-new"] = false; document.activeElement.blur(); await loadAdmin(true); CAI = null;
+    infoBox("Produit « " + escH(v("nom").value.trim()) + " » " + (id ? "enregistré" : "créé") + ".");
+  } catch (x) { infoBox(escH(explain(x)), true); }
+});
 $("periodes").addEventListener("click", async e => {
   const del = e.target.closest("[data-del]");
   if (del) {
@@ -704,25 +764,45 @@ $("tday").onchange = e => { TEST_DAY = e.target.value; planKey = ""; renderAll()
 $("tclear").onclick = () => { TESTRECS = {}; recs = TESTRECS; renderAll(); };
 $("tquit").onclick = () => setTest(false);
 
-$("evsel").onchange = e => { VW = -1; EVT = +e.target.value; DATA = null; REAL = {}; if (!TEST) recs = REAL; ls.del("ptg-me-uid"); saveLocal(); applyWho(); setSync("loading", "Chargement…"); pulling = false; pull(); };
+$("evsel").onchange = e => { VW = -1; CAI = null; CD = null; CDAY = ""; EVT = +e.target.value; DATA = null; REAL = {}; if (!TEST) recs = REAL; ls.del("ptg-me-uid"); saveLocal(); applyWho(); setSync("loading", "Chargement…"); pulling = false; pull(); };
 // ---------- Navigation et rendu ----------
 function renderAll() {
   $("chips").innerHTML = P.map((p, i) => '<button class="chip' + (i === me ? " on" : "") + '" data-p="' + i + '">' + escH(p.nom) + (p.actif === false ? " (ancien)" : "") + (canPoint(p) || TEST ? "" : " 👁") + "</button>").join("");
-  $("chips").style.flexWrap = "wrap"; $("chips").classList.toggle("hide", view === "admin" || view === "vue" || (view === "pointer" && role() !== "admin"));
+  $("chips").style.flexWrap = "wrap"; $("chips").classList.toggle("hide", view === "admin" || view === "vue" || view === "aide" || view === "caisse" || (view === "pointer" && role() !== "admin"));
   document.body.classList.toggle("ro", !TEST && !canEdit(cur()));
-  if (view === "pointer") renderPointer(); if (view === "planning") renderPlanning(); if (view === "export") renderExport(); if (view === "admin") loadAdmin(); if (view === "horaires") renderHoraires(); if (view === "vue") renderVue();
+  if (view === "pointer") renderPointer(); if (view === "planning") renderPlanning(); if (view === "export") renderExport(); if (view === "admin") loadAdmin(); if (view === "horaires") renderHoraires(); if (view === "vue") renderVue(); if (view === "caisse") renderCaisse(); if (view === "aide") $("aide").innerHTML = aideHTML(role())[AIDE];
 }
 $("chips").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; me = +b.dataset.p; ls.set("ptg-me-uid", P[me].id); horKey = ""; renderAll(); };
 function go(v) {
   view = v;
   for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x.dataset.v === v);
-  for (const s of ["pointer", "vue", "planning", "horaires", "export", "admin"]) $("v-" + s).classList.toggle("hide", s !== v);
+  for (const s of ["pointer", "vue", "planning", "horaires", "caisse", "export", "admin", "aide"]) $("v-" + s).classList.toggle("hide", s !== v);
   renderAll();
   if (v === "planning") { const t = $("d-" + isoOf(NOW())); if (t) t.scrollIntoView({ block: "center" }); }
 }
 document.querySelector("nav").onclick = e => { const b = e.target.closest("button"); if (b) go(b.dataset.v); };
+// menu ☰ : notice, données personnelles, déconnexion
+let AIDE = "notice", BACK = "pointer";
+$("menu").onclick = e => { e.stopPropagation(); $("menupop").classList.toggle("hide"); };
+document.addEventListener("click", e => { if (!e.target.closest("#menupop")) $("menupop").classList.add("hide"); });
+$("menupop").onclick = e => {
+  const b = e.target.closest("[data-go]"); if (!b) return; $("menupop").classList.add("hide");
+  if (b.dataset.go === "logout") return $("logout").click();
+  if (view !== "aide") BACK = view;
+  AIDE = b.dataset.go; go("aide"); window.scrollTo(0, 0);
+};
+$("aideback").onclick = () => go(BACK || "pointer");
+// information RGPD affichée une fois à la première connexion de chaque compte sur ce téléphone
+function rgpdFirst() {
+  if (!WHO || ls.get("ptg-rgpd-" + WHO.id)) return;
+  const R = (window.POINTEUSE_CONFIG && window.POINTEUSE_CONFIG.rgpd) || {};
+  confirmBox("<b>Vos données</b><br><span style='font-size:15px;line-height:1.5'>Cette appli enregistre vos heures d'arrivée et de départ, vos signatures et vos horaires prévus, pour le décompte légal de la durée du travail" + (R.responsable ? " (responsable : " + escH(R.responsable) + ")" : "") + ". Aucune géolocalisation, photo ni donnée biométrique. Détails et droits : menu <b>☰</b> en haut à droite, « Données personnelles ».</span>",
+    () => ls.set("ptg-rgpd-" + WHO.id, "1"), "J'ai compris");
+  $("mno").classList.add("hide");
+}
 setInterval(() => { if (view === "pointer") renderPointer(); }, 15000);
 
+caiInit();
 // ---------- Démarrage ----------
 applyWho();
 if (!API_URL || /VOTRE/.test(API_URL + API_KEY)) setSync("local", "Base non configurée : renseigne config.js");

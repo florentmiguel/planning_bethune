@@ -1,0 +1,87 @@
+// ===================== Aide : notice selon le profil + information RGPD =====================
+// Les mentions propres à l'entreprise se règlent dans config.js (bloc « rgpd »).
+function aideHTML(role) {
+  const R = (window.POINTEUSE_CONFIG && window.POINTEUSE_CONFIG.rgpd) || {};
+  const v = (k, def) => R[k] ? escH(R[k]) : '<span style="color:var(--warn)">' + (def || "[à compléter dans config.js]") + "</span>";
+  const sec = (titre, corps, open) => '<details class="fold aide"' + (open ? " open" : "") + "><summary><span>" + titre + "</span></summary><div class='aidetxt'>" + corps + "</div></details>";
+  const ROLE = { admin: "administrateur", responsable: "responsable", salarie: "salarié" };
+
+  // ---------- Notice commune ----------
+  const base =
+    sec("Se connecter",
+      "<p>Saisis ton <b>code personnel</b> (remis par l'administrateur). Il reste mémorisé sur ce téléphone ; ne le communique à personne.</p>" +
+      "<p>Pour avoir l'appli comme une icône : sur iPhone, <b>Partager → Sur l'écran d'accueil</b> ; sur Android, menu <b>⋮ → Ajouter à l'écran d'accueil</b>.</p>" +
+      "<p>Si tu travailles sur plusieurs événements, choisis-le dans le <b>menu en haut</b> de la page.</p>", role === "salarie") +
+    sec("Pointer (onglet Pointer)",
+      "<p>1. En arrivant : <b>Pointer l'arrivée</b>. 2. En partant : <b>Pointer le départ</b>. 3. Puis <b>Signer la journée</b> pour valider tes heures.</p>" +
+      "<p>L'heure enregistrée est celle du <b>serveur</b> (heure de Paris), pas celle du téléphone.</p>" +
+      "<p>Poste de nuit : le départ pointé le lendemain matin est rattaché au jour de l'arrivée.</p>" +
+      "<p>Sans réseau, le pointage n'est pas enregistré : réessaie dès que le réseau revient. En cas d'oubli ou d'erreur, demande une correction à ton responsable.</p>" +
+      "<p>Ton <b>horaire prévu</b> du jour s'affiche sous la date.</p>") +
+    sec("Planning",
+      "<p>Les horaires <b>prévus</b>, semaine par semaine (flèches ‹ ›). Le jour même est encadré en vert.</p>" +
+      (role === "salarie" ? "<p>Tu y vois tes propres horaires.</p>" : role === "responsable" ? "<p>Tu y vois tes horaires et ceux des salariés de tes événements.</p>" : "<p>Tu y vois les horaires de toute l'équipe.</p>")) +
+    sec("Totaux",
+      "<p>Totaux par semaine, par mois et général. Le <b>détail jour par jour</b> se déplie, semaine par semaine.</p>" +
+      "<p>Un jour complet non signé peut être signé depuis le détail (lien <b>Signer</b>).</p>" +
+      "<p><b>Exporter le détail (.xlsx)</b> télécharge un fichier Excel de tes heures" + (role === "salarie" ? "" : " (ou de la personne sélectionnée)") + ".</p>");
+
+  // ---------- Compléments selon le profil ----------
+  const resp =
+    sec("Corriger des heures (onglet Pointages)",
+      "<p>Choisis la personne dans la barre de prénoms (toi ou un salarié de l'événement), puis modifie l'arrivée ou le départ du jour concerné. Le × efface la journée.</p>" +
+      "<p>Si la journée était déjà signée, la signature est conservée et complétée automatiquement par « <i>modif. le … par …</i> ». Toute modification est enregistrée dans un historique.</p>" +
+      "<p>Tu ne peux pas modifier les heures d'un autre responsable.</p>") +
+    sec("Compter les ventes (onglet Caisse → Compteur)",
+      "<p>Choisis <b>Bar</b> ou <b>À emporter</b>, puis touche l'article (ex. coupe de Tradition). Un pavé numérique s'ouvre : tape la quantité (ex. 10), vérifie le total affiché, puis <b>Valider</b>. C efface, ⌫ retire le dernier chiffre.</p>" +
+      "<p><b>Annuler</b> retire la dernière saisie. Les saisies précédentes s'annulent depuis « Dernières saisies ». Tu ne peux annuler que les tiennes.</p>" +
+      "<p>Le compteur <b>n'encaisse pas</b> : il sert à suivre les ventes et le stock. Les paiements passent par la caisse habituelle (espèces, terminal CB). Il faut du réseau pour chaque saisie, sinon un message d'erreur s'affiche et la vente n'est pas comptée.</p>") +
+    sec("Comptage du soir (onglet Caisse → Comptage)",
+      "<p>Saisis le fond de caisse, les billets et pièces, chaque CB et chèque, puis le stock restant par cuvée. L'écart compare le CA de la caisse au <b>compteur de ventes</b> et au <b>stock</b> (6 coupes = 1 bouteille).</p>" +
+      "<p><b>Valider la journée</b> verrouille le comptage et les ventes du jour. Seul l'administrateur peut la rouvrir.</p>");
+  const adm =
+    sec("Pointer pour quelqu'un",
+      "<p>Dans l'onglet Pointer, la barre de prénoms permet de pointer pour n'importe quel membre de l'équipe (l'heure est alors celle de ton téléphone).</p>") +
+    sec("Saisir les horaires prévus (onglet Horaires)",
+      "<p>Choisis la personne, puis saisis début et fin de chaque jour. Coche <b>Horaire fractionné</b> pour un 2e créneau (journée avec coupure).</p>" +
+      "<p>Dans l'en-tête de chaque semaine : <b>Copier → suivante</b> ou <b>→ toutes</b> recopie la semaine jour par jour (lundi sur lundi…). Les horaires déjà saisis sont remplacés. Prépare de préférence une semaine complète avant de la copier.</p>") +
+    sec("Événements et comptes (onglet Admin)",
+      "<p><b>Événements</b> : nom, dates, équipe (case cochée) et <b>place</b> de chacun (ordre des colonnes dans l'Excel). <b>Archivé</b> masque l'événement aux non-administrateurs sans rien effacer. <b>Supprimer</b> efface définitivement l'événement et toutes ses heures : télécharge l'Excel avant.</p>" +
+      "<p><b>Comptes</b> : prénom, code personnel (8 caractères minimum, unique), rôle (salarié, responsable, administrateur), actif. Un compte qui a des heures ne peut pas être supprimé : décoche <b>Actif</b> pour le désactiver.</p>" +
+      "<p>Rôles : <b>salarié</b> = pointe et voit ses heures ; <b>responsable</b> = voit et corrige ses heures et celles des salariés ; <b>administrateur</b> = tout.</p>") +
+    sec("Tarifs de la caisse",
+      "<p><b>Admin → Produits</b> : cuvées et prix général de la bouteille. <b>Caisse → Compteur → Tarifs de cet événement</b> : prix de la bouteille (vide = prix général) et de la coupe, propres à l'événement. Une vente garde le prix du moment où elle a été saisie.</p>") +
+    sec("Planning complet (.xlsx)",
+      "<p>Onglet Totaux : <b>Télécharger le planning complet</b> = toutes les personnes de l'événement, avec formules et totaux, prêt à imprimer (A4 paysage).</p>");
+
+  // ---------- RGPD : information des personnes ----------
+  const rgpd =
+    "<p><b>Responsable du traitement</b> : " + v("responsable") + ".<br><b>Contact pour exercer vos droits</b> : " + v("contact") + ".</p>" +
+    "<p><b>Finalités</b> : décompte de la durée du travail (enregistrement des heures d'arrivée et de départ, signature des journées), planification des horaires de présence sur les événements, préparation des éléments de paie.</p>" +
+    "<p><b>Base légale</b> : obligation légale de l'employeur de décompter la durée du travail (Code du travail, art. L3171-2 et suivants) et exécution du contrat de travail.</p>" +
+    "<p><b>Données traitées</b> : prénom, rôle, code personnel, événements auxquels vous êtes affecté, horaires prévus, heures d'arrivée et de départ, signatures et historique des corrections (date, heure, auteur).<br>" +
+    "<b>Aucune</b> géolocalisation, photo, donnée biométrique ni suivi de navigation. L'heure de pointage est celle du serveur.</p>" +
+    "<p><b>Qui y a accès</b> : vous-même (vos données) ; les responsables (leurs données et celles des salariés de leurs événements) ; l'administrateur (" + v("admin", "l'employeur") + "). Les données ne sont ni vendues ni utilisées à d'autres fins.</p>" +
+    "<p><b>Hébergement</b> : base de données " + v("hebergement", "Supabase — [région à préciser dans config.js]") + " ; page web hébergée par GitHub Pages (GitHub Inc.), qui peut enregistrer l'adresse IP des visiteurs dans ses journaux techniques.</p>" +
+    "<p><b>Durée de conservation</b> : " + v("conservation", "jusqu'à l'établissement de la paie de la période, puis archivage pendant la durée légale applicable [à préciser dans config.js]") + ".</p>" +
+    "<p><b>Sur votre téléphone</b> : l'appli garde en mémoire locale votre code et une copie des données affichées, uniquement pour fonctionner (pas de cookie publicitaire ni de mesure d'audience). « Changer de code / se déconnecter » efface cette mémoire.</p>" +
+    "<p><b>Vos droits</b> : accès, rectification, effacement, limitation et, le cas échéant, opposition (RGPD, art. 15 à 21), auprès du contact ci-dessus. En cas de difficulté, vous pouvez saisir la CNIL (cnil.fr).</p>";
+  const oblig =
+    "<ul>" +
+    "<li><b>Informer chaque salarié avant la mise en service</b> (cette page, complétée, peut servir ; une note de service écrite est recommandée).</li>" +
+    "<li><b>Informer / consulter le CSE</b>, s'il existe, avant la mise en place d'un dispositif de contrôle des horaires.</li>" +
+    "<li><b>Inscrire le traitement au registre des activités de traitement</b> (RGPD, art. 30).</li>" +
+    "<li><b>Hébergement</b> : vérifier que le projet Supabase est en région Union européenne et accepter son accord de traitement des données (DPA).</li>" +
+    "<li><b>Durée de conservation</b> : la fixer dans config.js et supprimer (onglet Admin) les événements dont les données ne sont plus nécessaires, après export.</li>" +
+    "<li><b>Sécurité</b> : codes personnels uniques et non partagés ; désactiver le compte d'une personne qui part ; ne jamais diffuser la clé secrète Supabase.</li>" +
+    "<li><b>Fiabilité</b> : en cas de litige, le décompte doit être fiable et non falsifiable ; l'historique des corrections (table pointages_log) en garde la trace.</li>" +
+    "</ul>" +
+    "<p style='font-size:13px;color:var(--mut)'>Références : CNIL, « L'accès aux locaux et le contrôle des horaires sur le lieu de travail » ; CNIL, référentiel « Durées de conservation — Gestion des ressources humaines » (avril 2026) ; Code du travail, art. L3171-2, D3171-16, L3245-1. Ce récapitulatif ne remplace pas un conseil juridique.</p>";
+
+  return {
+    notice: "<div class='card'><b style='font-size:18px'>Notice</b><div style='font-size:13px;color:var(--mut)'>Pour ton profil : " + (ROLE[role] || "—") + "</div>" +
+      base + (role === "responsable" || role === "admin" ? resp : "") + (role === "admin" ? adm : "") + "</div>",
+    rgpd: "<div class='card'><b style='font-size:18px'>Données personnelles</b><div style='font-size:13px;color:var(--mut)'>Information prévue par le RGPD</div><div class='aidetxt' style='padding-left:0'>" + rgpd + "</div>" +
+      (role === "admin" ? sec("Obligations de l'employeur (administrateur)", oblig, false) : "") + "</div>"
+  };
+}
