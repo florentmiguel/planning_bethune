@@ -14,6 +14,9 @@ const COUPES = 6, VOPEN = {}; // coupes par bouteille 75 cl
 // ventes : [id, iso, pid, fmt, lieu, qte, prix, par, mienne, heure, mode]
 // fmt : C coupe, B bouteille, P caution prise, R caution rendue (mode E espèces / C CB)
 const isCau = v => v[3] === "P" || v[3] === "R";
+// Article (ex. série de capsules) : vendu à l'unité, un seul prix, pas de coupe ni d'équivalent bouteille
+const isArt = p => p && p.type === "article";
+const artById = id => isArt(((CAI && CAI.produits) || []).find(p => p.id === id));
 function venAgg(iso) {
   const r = { m: 0, mB: 0, mE: 0, n: 0, p: {}, cau: { P: 0, R: 0, E: 0, C: 0, nP: 0, nR: 0, circ: 0 } };
   for (const v of (CAI && CAI.ventes) || []) {
@@ -29,7 +32,7 @@ function venAgg(iso) {
     if (v[3] === "C") x.cB += q; else if (v[4] === "B") x.bB += q; else x.bE += q;
     x.m += m; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m;
   }
-  for (const k in r.p) { const x = r.p[k]; x.eq = x.bB + x.bE + x.cB / COUPES; }
+  for (const k in r.p) { const x = r.p[k]; x.eq = artById(+k) ? null : x.bB + x.bE + x.cB / COUPES; }
   return r;
 }
 const fmtEq = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
@@ -43,13 +46,13 @@ function caiCalc(d, produits, iso) {
   for (const p of produits) {
     const st = (d.stock || {})[p.id] || {}, rest = st.restant == null || st.restant === "" ? null : +st.restant;
     const vendu = rest == null ? null : (+st.debut || 0) + (+st.entrees || 0) - rest;
-    const pe = p.emp != null ? p.emp : (p.prix || 0), val = rest == null ? null : rest * pe; // valeur au prix à emporter
+    const pe = isArt(p) ? (p.prix || 0) : p.emp != null ? p.emp : (p.prix || 0), val = rest == null ? null : rest * pe; // valeur au prix à emporter
     lignes[p.id] = { vendu, val, pe };
-    if (vendu != null) btl += vendu;
+    if (vendu != null && !isArt(p)) btl += vendu;
     if (val != null) valStock += val;
   }
   const va = venAgg(iso);
-  for (const p of produits) lignes[p.id].cpt = va.p[p.id] ? va.p[p.id].eq : 0;
+  for (const p of produits) lignes[p.id].cpt = !va.p[p.id] ? 0 : isArt(p) ? va.p[p.id].bB + va.p[p.id].bE : va.p[p.id].eq;
   const caVen = va.m + va.cau.E + va.cau.C;
   return { esp, cb, ch, nettes, cau, ca, btl, valStock, lignes, caVen, nVen: va.n + va.cau.nP + va.cau.nR, ecartVen: ca - caVen };
 }
@@ -103,7 +106,7 @@ function renderCaisse() {
     (ro ? "" : "<div class='li add'><input inputmode='decimal' placeholder='Montant, ex. 45,50' data-new='" + k + "'><button class='lnk' data-add='" + k + "'>Ajouter</button></div>") + "</div>";
   const stock = "<div class='card cai'><div class='ch'><b>Stock (bouteilles 75 cl)</b><b data-tot='btl'></b></div><div style='overflow-x:auto'><table class='stk'><tr><th></th><th>Début</th><th>Réassort</th><th>Restant</th><th>Vendu</th><th>Compteur</th><th>Valeur</th></tr>" +
     CAI.produits.map(p => { const st = d.stock[p.id];
-      return "<tr><td><b>" + escH(p.nom) + "</b><br><small>" + eur(p.emp != null ? p.emp : p.prix) + "</small></td>" + ["debut", "entrees", "restant"].map(f => "<td><input inputmode='numeric' data-stk='" + p.id + "|" + f + "' value='" + (st[f] === "" || st[f] == null ? "" : st[f]) + "' placeholder='" + (f === "restant" ? "?" : "0") + "'" + dis + "></td>").join("") +
+      return "<tr><td><b>" + escH(p.nom) + "</b><br><small>" + eur(isArt(p) ? p.prix : p.emp != null ? p.emp : p.prix) + (isArt(p) ? " l'unité" : "") + "</small></td>" + ["debut", "entrees", "restant"].map(f => "<td><input inputmode='numeric' data-stk='" + p.id + "|" + f + "' value='" + (st[f] === "" || st[f] == null ? "" : st[f]) + "' placeholder='" + (f === "restant" ? "?" : "0") + "'" + dis + "></td>").join("") +
         "<td data-v='" + p.id + "'></td><td data-c='" + p.id + "'></td><td data-m='" + p.id + "'></td></tr>"; }).join("") + "</table></div>" +
     "<div style='font-size:12px;color:var(--mut);margin-top:6px'>Vendu = début + réassort − restant compté. Le début est repris du restant de la veille. Compteur = bouteilles d'après le compteur de ventes (" + COUPES + " coupes = 1 bouteille). Valeur = restant × prix à emporter.</div><div class='li big2' style='margin-top:6px'><span>Valeur du stock restant</span><b data-tot='val'></b></div></div>";
   const head = "<div class='card'><select id='cday' style='width:100%;font:inherit;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'>" + opts + "</select>" + seg + "</div>";
@@ -185,20 +188,20 @@ function caiExport() {
   const H = t => ({ v: t, s: "hdr" }), T = t => ({ v: t, s: "txt" });
   const rc = [[{ v: "Journal de caisse — " + PER().libelle, s: "title" }], [],
     ["Date", "Fond", "Espèces comptées", "Espèces du jour", "CB", "Chèques", "dont verres non rendus (esp.)", "dont verres non rendus (CB)", "CA caisse", "CA compteur", "Écart / compteur", "Validée"].map(H)];
-  const rk = [[{ v: "Compteur de ventes — " + PER().libelle, s: "title" }], [], ["Date", "Cuvée", "Coupes (bar)", "Bouteilles bar", "Bouteilles à emporter", "Équivalent btl", "Montant"].map(H)];
+  const rk = [[{ v: "Compteur de ventes — " + PER().libelle, s: "title" }], [], ["Date", "Cuvée / article", "Coupes (bar)", "Bar (btl ou unités)", "À emporter (btl ou unités)", "Équivalent btl", "Montant"].map(H)];
   const totK = { cB: 0, bB: 0, bE: 0, eq: 0, m: 0 };
   const rq = [[{ v: "Cautions verres — " + PER().libelle + (CAI.caution ? " (" + eur(CAI.caution) + " par verre)" : ""), s: "title" }], [],
     ["Date", "Cautions prises", "Cautions rendues", "Verres non rendus (esp.)", "Verres non rendus (CB)", "Verres non rendus (total, dans le CA)", "Verres non revenus (cumul)"].map(H)];
   const totQ = { nP: 0, nR: 0, E: 0, C: 0 };
-  const rv = [[{ v: "Bouteilles vendues d'après le stock — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom), ["Total btl"]).map(H)];
+  const rv = [[{ v: "Bouteilles vendues d'après le stock — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom + (isArt(p) ? " (unités)" : "")), ["Total btl (cuvées)"]).map(H)];
   const rs = [[{ v: "Stock restant compté — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom), ["Valeur (prix à emporter)"]).map(H)];
   const tot = { fond: 0, esp: 0, nettes: 0, cb: 0, ch: 0, ca: 0, caVen: 0, ecartVen: 0, cauE: 0, cauC: 0 }, totV = {}, totB = { b: 0, m: 0 };
   const jv = [...new Set(jours.concat((CAI.ventes || []).map(v => v[1])))].sort();
   for (const iso of jv) {
     const va = venAgg(iso), lab = rowByIso(iso) ? rowByIso(iso).label : iso, c = va.cau;
     for (const p of P2) { const x = va.p[p.id]; if (!x) continue;
-      rk.push([T(lab), T(p.nom), { v: x.cB, s: "int" }, { v: x.bB, s: "int" }, { v: x.bE, s: "int" }, { v: Math.round(x.eq * 100) / 100, s: "int" }, { v: x.m / 100, s: "eur" }]);
-      for (const f in totK) totK[f] += x[f]; }
+      rk.push([T(lab), T(p.nom), { v: x.cB, s: "int" }, { v: x.bB, s: "int" }, { v: x.bE, s: "int" }, x.eq == null ? T("") : { v: Math.round(x.eq * 100) / 100, s: "int" }, { v: x.m / 100, s: "eur" }]);
+      for (const f in totK) totK[f] += x[f] || 0; }
     if (c.nP || c.nR) { rk.push([T(lab), T("Verres (cautions non rendues)"), T(""), T(""), T(""), T(""), { v: (c.P - c.R) / 100, s: "eur" }]); totK.m += c.P - c.R; rq.push([T(lab), { v: c.nP, s: "int" }, { v: c.nR, s: "int" }, { v: c.E / 100, s: "eur" }, { v: c.C / 100, s: "eur" }, { v: (c.E + c.C) / 100, s: "eur" }, { v: c.circ, s: "int" }]); for (const f in totQ) totQ[f] += c[f]; }
   }
   rk.push([{ v: "TOTAL", s: "tot" }, { v: "", s: "tot" }, { v: totK.cB, s: "totInt" }, { v: totK.bB, s: "totInt" }, { v: totK.bE, s: "totInt" }, { v: Math.round(totK.eq * 100) / 100, s: "totInt" }, { v: totK.m / 100, s: "totEur" }]);
@@ -214,7 +217,7 @@ function caiExport() {
   rv.push([{ v: "TOTAL", s: "tot" }].concat(P2.map(p => ({ v: totV[p.id] || 0, s: "totInt" })), [{ v: totB.b, s: "totInt" }]));
   const sheets = ([
     { name: "Caisse", widths: [28, 11, 16, 15, 12, 12, 16, 13, 13, 13, 14, 18], rows: rc },
-    { name: "Compteur", widths: [28, 18, 13, 14, 20, 14, 13], rows: rk },
+    { name: "Compteur", widths: [28, 20, 13, 18, 24, 14, 13], rows: rk },
     { name: "Cautions", widths: [28, 15, 16, 22, 22, 30, 24], rows: rq.concat([[{ v: "TOTAL", s: "tot" }, { v: totQ.nP, s: "totInt" }, { v: totQ.nR, s: "totInt" }, { v: totQ.E / 100, s: "totEur" }, { v: totQ.C / 100, s: "totEur" }, { v: (totQ.E + totQ.C) / 100, s: "totEur" }, { v: totQ.nP - totQ.nR, s: "totInt" }]]) },
     { name: "Vendu (stock)", widths: [28].concat(P2.map(() => 14), [11]), rows: rv },
     { name: "Stock", widths: [28].concat(P2.map(() => 14), [22]), rows: rs }
@@ -224,19 +227,20 @@ function caiExport() {
 
 // ===================== Compteur de ventes (sans encaissement) =====================
 // Toucher l'article ouvre un pavé numérique : saisir la quantité, puis Valider.
-function venPrix(p, fmt, lieu) { return fmt === "C" ? p.coupe : lieu === "E" ? p.emp : p.prix; }
+function venPrix(p, fmt, lieu) { return fmt === "C" ? p.coupe : isArt(p) || lieu !== "E" ? p.prix : p.emp; }
 function venHTML(iso, ro) {
   const va = venAgg(iso), adm = role() === "admin", dis = ro ? " disabled" : "";
   const tiles = [];
-  for (const p of CAI.produits) for (const fmt of VLIEU === "B" ? ["C", "B"] : ["B"]) {
+  for (const p of CAI.produits) for (const fmt of VLIEU === "B" && !isArt(p) ? ["C", "B"] : ["B"]) {
     const pr = venPrix(p, fmt, VLIEU), x = va.p[p.id] || {}, n = fmt === "C" ? x.cB : VLIEU === "B" ? x.bB : x.bE;
     tiles.push("<button class='vt' data-vt='" + p.id + "|" + fmt + "'" + dis + (pr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") +
-      "<b>" + escH(p.nom) + "</b><small>" + (fmt === "C" ? "Coupe" : "Bouteille 75 cl") + "</small>" +
+      "<b>" + escH(p.nom) + "</b><small>" + (fmt === "C" ? "Coupe" : isArt(p) ? "À l'unité" : "Bouteille 75 cl") + "</small>" +
       "<span class='vp'>" + (pr ? eur(pr) : "Prix à définir") + "</span></button>");
   }
   const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm));
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
   const lbl = v => isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
+    : artById(v[2]) ? v[5] + " × " + escH(P(v[2]).nom) + (v[4] === "B" ? " · bar" : " · à emporter")
     : v[5] + " " + (v[3] === "C" ? "coupe" : "btl") + (v[5] > 1 ? "s" : "") + " " + escH(P(v[2]).nom) + (v[3] === "B" ? (v[4] === "B" ? " · bar" : " · à emporter") : "");
   const sgn = v => v[3] === "R" ? "−" : "+", c = va.cau, cpr = CAI.caution;
   const cauCard = "<div class='card cai'><div class='ch'><b>Caution verres</b><small style='color:var(--mut)'>" + (cpr ? eur(cpr) + " par verre" : "montant à définir") + "</small></div>" +
@@ -253,7 +257,7 @@ function venHTML(iso, ro) {
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
       "<div class='li'><span>Bar</span><b>" + eur(va.mB) + "</b></div><div class='li'><span>À emporter</span><b>" + eur(va.mE) + "</b></div>" +
       (c.nP || c.nR ? "<div class='li'><span>Verres non rendus <small style='color:var(--mut)'>(" + c.nP + " cautions prises, " + c.nR + " rendues)</small></span><b>" + eur(c.P - c.R) + "</b></div>" : "") +
-      (rows ? "<div style='overflow-x:auto;margin-top:6px'><table class='stk'><tr><th></th><th>Coupes</th><th>Btl bar</th><th>Btl emp.</th><th>Montant</th></tr>" + rows + "</table></div>" : "") + "</div>" +
+      (rows ? "<div style='overflow-x:auto;margin-top:6px'><table class='stk'><tr><th></th><th>Coupes</th><th>Bar</th><th>Emp.</th><th>Montant</th></tr>" + rows + "</table></div>" : "") + "</div>" +
     (mine.length ? "<details class='card cai fold' id='vlist'" + (VOPEN.vlist ? " open" : "") + "><summary><b>Dernières saisies</b><small>" + (adm ? "toutes" : "les miennes") + "</small></summary>" +
       mine.slice(-15).reverse().map(v => "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (adm && !v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + (ro ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>") + "</div>").join("") + "</details>" : "") +
     (adm ? "<details class='card cai fold' id='vtarifs'" + (VOPEN.vtarifs ? " open" : "") + "><summary><b>Tarifs de cet événement</b><small>admin</small></summary>" +
@@ -261,8 +265,9 @@ function venHTML(iso, ro) {
       "<div class='li' style='font-size:12px;color:var(--mut)'><span style='flex:1'></span><span class='tcol'>Btl bar</span><span class='tcol'>Btl emp.</span><span class='tcol'>Coupe</span></div>" +
       CAI.produits.map(p => "<div class='li' data-tp='" + p.id + "'><span style='flex:1;min-width:0'>" + escH(p.nom) + "</span>" +
         "<input class='tcol' data-tarif='btl' inputmode='decimal' placeholder='" + eurIn(p.prix_gen) + "' value='" + eurIn(p.prix_evt) + "'>" +
+        (isArt(p) ? "<span class='tcol' style='font-size:12px;color:var(--mut);text-align:center'>à l'unité</span><span class='tcol'></span></div>" :
         "<input class='tcol' data-tarif='emp' inputmode='decimal' placeholder='" + eurIn(p.prix_evt || p.prix_gen) + "' value='" + eurIn(p.emp_evt) + "'>" +
-        "<input class='tcol' data-tarif='coupe' inputmode='decimal' placeholder='—' value='" + eurIn(p.coupe) + "'></div>").join("") +
+        "<input class='tcol' data-tarif='coupe' inputmode='decimal' placeholder='—' value='" + eurIn(p.coupe) + "'></div>")).join("") +
       "<div class='li'><span style='flex:1'>Caution par verre</span><input class='tcol' data-tarif='caution' inputmode='decimal' placeholder='—' value='" + eurIn(CAI.caution) + "'></div>" +
       "<button class='lnk' data-tsave style='margin-top:8px'>Enregistrer les tarifs</button></details>" : "");
 }
@@ -303,7 +308,7 @@ function venClick(b) {
     const [pid, fmt] = d.vt.split("|"), p = CAI.produits.find(x => x.id === +pid);
     if (!venPrix(p, fmt, VLIEU)) { infoBox("Prix " + (fmt === "C" ? "de la coupe" : "de la bouteille") + " non défini pour « " + escH(p.nom) + " ».<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
     const lieu = fmt === "C" ? "B" : VLIEU;
-    venPad({ titre: (fmt === "C" ? "Coupe" : "Bouteille") + " · " + escH(p.nom) + (fmt === "B" ? (lieu === "B" ? " · bar" : " · à emporter") : ""), prix: venPrix(p, fmt, lieu), tuile: b,
+    venPad({ titre: (fmt === "C" ? "Coupe" : isArt(p) ? "Article" : "Bouteille") + " · " + escH(p.nom) + (fmt === "B" ? (lieu === "B" ? " · bar" : " · à emporter") : ""), prix: venPrix(p, fmt, lieu), tuile: b,
       envoi: n => rpc("ptg_vente_add", { p_evt: EVT, p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: n }) });
     return true;
   }
@@ -322,7 +327,7 @@ function venClick(b) {
     return true;
   }
   if (d.tsave !== undefined) {
-    const rows = [...$("caisse").querySelectorAll("[data-tp]")], val = (r, k) => { const t = r.querySelector("[data-tarif='" + k + "']").value.trim(); return t ? parseEur(t) : null; };
+    const rows = [...$("caisse").querySelectorAll("[data-tp]")], val = (r, k) => { const i = r.querySelector("[data-tarif='" + k + "']"), t = i ? i.value.trim() : ""; return t ? parseEur(t) : null; };
     const ct = $("caisse").querySelector("[data-tarif='caution']").value.trim();
     Promise.all(rows.map(r => rpc("ptg_prix_save", { p_evt: EVT, p_pid: +r.dataset.tp, p_btl: val(r, "btl"), p_coupe: val(r, "coupe"), p_emp: val(r, "emp") }))
       .concat([rpc("ptg_caution_save", { p_evt: EVT, p_cts: ct ? parseEur(ct) : null })]))

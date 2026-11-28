@@ -36,6 +36,8 @@ function aideHTML(role) {
       "<p>Choisis <b>Bar</b> ou <b>À emporter</b>, puis touche l'article (ex. coupe de Tradition). Un pavé numérique s'ouvre : tape la quantité (ex. 10), vérifie le total affiché, puis <b>Valider</b>. C efface, ⌫ retire le dernier chiffre.</p>" +
       "<p><b>Annuler</b> retire la dernière saisie. Les saisies précédentes s'annulent depuis « Dernières saisies ». Tu ne peux annuler que les tiennes.</p>" +
       "<p>Le compteur <b>n'encaisse pas</b> : il sert à suivre les ventes et le stock. Les paiements passent par la caisse habituelle (espèces, terminal CB). Il faut du réseau pour chaque saisie, sinon un message d'erreur s'affiche et la vente n'est pas comptée.</p>") +
+    sec("Articles à l'unité (capsules…)",
+      "<p>Les articles (ex. série de capsules) ont une seule tuile « À l'unité », en mode Bar comme À emporter. Touche-la, tape la quantité, valide. Ils ont leur propre ligne de stock, comptée en unités.</p>") +
     sec("Caution des verres (onglet Caisse → Compteur)",
       "<p>Touche <b>Caution prise</b> quand un client laisse une caution, <b>Caution rendue</b> quand il rapporte le verre. Choisis <b>Espèces</b> ou <b>CB</b>, tape le nombre de verres, puis Valider.</p>" +
       "<p>Une caution non rendue est un verre vendu : elle compte dans le chiffre d'affaires, au compteur comme dans le comptage du soir. Chaque jour, le CA inclut les cautions prises − rendues du jour (une caution rendue le lendemain vient en déduction ce jour-là). « Verres en circulation » = cautions prises − rendues depuis le début de l'événement.</p>") +
@@ -53,7 +55,7 @@ function aideHTML(role) {
       "<p><b>Comptes</b> : prénom, code personnel (8 caractères minimum, unique), rôle (salarié, responsable, administrateur), actif. Un compte qui a des heures ne peut pas être supprimé : décoche <b>Actif</b> pour le désactiver.</p>" +
       "<p>Rôles : <b>salarié</b> = pointe et voit ses heures ; <b>responsable</b> = voit et corrige ses heures et celles des salariés ; <b>administrateur</b> = tout.</p>") +
     sec("Tarifs de la caisse",
-      "<p><b>Admin → Produits</b> : cuvées et prix général de la bouteille. <b>Caisse → Compteur → Tarifs de cet événement</b> : prix de la bouteille au bar (vide = prix général), de la bouteille à emporter (vide = prix bar) et de la coupe, ainsi que le montant de la caution par verre, propres à l'événement. Une vente garde le prix du moment où elle a été saisie.</p>") +
+      "<p><b>Admin → Produits</b> : cuvées et articles à l'unité (type « Article », ex. série de capsules), avec leur prix général. <b>Caisse → Compteur → Tarifs de cet événement</b> : prix de la bouteille au bar (vide = prix général), de la bouteille à emporter (vide = prix bar) et de la coupe, ainsi que le montant de la caution par verre, propres à l'événement. Une vente garde le prix du moment où elle a été saisie.</p>") +
     sec("Planning complet (.xlsx)",
       "<p>Onglet Totaux : <b>Télécharger le planning complet</b> = toutes les personnes de l'événement, avec formules et totaux, prêt à imprimer (A4 paysage).</p>");
 

@@ -691,10 +691,11 @@ for (const id of ["periodes", "users"]) $(id).addEventListener("toggle", e => { 
 function renderProds() {
   if (!ADM.prods || $("prods").contains(document.activeElement)) return;
   const it = q => '<div class="it" data-id="' + (q.id || "") + '"><input data-k="nom" placeholder="Nom (ex. Brut Tradition)" value="' + escH(q.nom) + '" style="grid-column:1/-1">' +
+    '<label style="grid-column:1/-1">Type <select data-k="type"><option value="vin"' + (q.type === "article" ? "" : " selected") + '>Cuvée (coupe / bouteille)</option><option value="article"' + (q.type === "article" ? " selected" : "") + '>Article à l\'unité (capsules…)</option></select></label>' +
     '<label>Prix € <input inputmode="decimal" data-k="prix" value="' + (q.prix != null ? (q.prix / 100).toFixed(2).replace(".", ",") : "") + '"></label><label>Ordre <input type="number" data-k="ordre" value="' + escH(q.ordre) + '"></label>' +
     '<label><input type="checkbox" data-k="actif"' + (q.actif === false ? "" : " checked") + "> Actif</label><button class='lnk' data-psave style='text-align:right'>" + (q.id ? "Enregistrer" : "Créer") + "</button></div>";
-  $("prods").innerHTML = "<b>Produits (caisse)</b><div style='font-size:13px;color:var(--mut)'>Cuvées en bouteille 75 cl et prix général. Les prix propres à un événement (bouteille bar, bouteille à emporter, coupe) se règlent dans Caisse → Compteur → Tarifs. Un produit inactif disparaît de la caisse.</div>" +
-    ADM.prods.map(q => fold("p" + q.id, "<span" + (q.actif ? "" : " style='color:var(--mut)'") + ">" + escH(q.nom) + "</span><small>" + (q.prix / 100).toFixed(2).replace(".", ",") + " €" + (q.actif ? "" : " · inactif") + "</small>", it(q))).join("") +
+  $("prods").innerHTML = "<b>Produits (caisse)</b><div style='font-size:13px;color:var(--mut)'>Cuvées (coupe, bouteille 75 cl) et articles vendus à l'unité (ex. série de capsules), avec leur prix général. Les prix propres à un événement (bouteille bar, bouteille à emporter, coupe) se règlent dans Caisse → Compteur → Tarifs. Un produit inactif disparaît de la caisse.</div>" +
+    ADM.prods.map(q => fold("p" + q.id, "<span" + (q.actif ? "" : " style='color:var(--mut)'") + ">" + escH(q.nom) + "</span><small>" + (q.type === "article" ? "article · " : "") + (q.prix / 100).toFixed(2).replace(".", ",") + " €" + (q.actif ? "" : " · inactif") + "</small>", it(q))).join("") +
     fold("p-new", "<span class='add'>＋ Nouveau produit</span>", it({ actif: true }));
 }
 $("prods").addEventListener("toggle", e => { if (e.target.dataset && e.target.dataset.key) ADM.open[e.target.dataset.key] = e.target.open; }, true);
@@ -703,7 +704,7 @@ $("prods").addEventListener("click", async e => {
   const box = b.closest(".it"), v = k => box.querySelector('[data-k="' + k + '"]'), id = box.dataset.id ? +box.dataset.id : null;
   const prix = Math.round(parseFloat(String(v("prix").value).replace(",", ".")) * 100);
   try {
-    await rpc("ptg_produit_save", { p_id: id, p_nom: v("nom").value, p_prix_cts: isNaN(prix) ? null : prix, p_ordre: v("ordre").value ? +v("ordre").value : null, p_actif: v("actif").checked });
+    await rpc("ptg_produit_save", { p_id: id, p_nom: v("nom").value, p_prix_cts: isNaN(prix) ? null : prix, p_ordre: v("ordre").value ? +v("ordre").value : null, p_actif: v("actif").checked, p_type: v("type").value });
     if (!id) ADM.open["p-new"] = false; document.activeElement.blur(); await loadAdmin(true); CAI = null;
     infoBox("Produit « " + escH(v("nom").value.trim()) + " » " + (id ? "enregistré" : "créé") + ".");
   } catch (x) { infoBox(escH(explain(x)), true); }
