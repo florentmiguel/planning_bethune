@@ -41,6 +41,13 @@ function aideHTML(role) {
     sec("Caution des verres (onglet Caisse → Compteur)",
       "<p>Touche <b>Caution prise</b> quand un client laisse une caution, <b>Caution rendue</b> quand il rapporte le verre. Choisis <b>Espèces</b> ou <b>CB</b>, tape le nombre de verres, puis Valider.</p>" +
       "<p>Une caution non rendue est un verre vendu : elle compte dans le chiffre d'affaires, au compteur comme dans le comptage du soir. Chaque jour, le CA inclut les cautions prises − rendues du jour (une caution rendue le lendemain vient en déduction ce jour-là). « Verres en circulation » = cautions prises − rendues depuis le début de l'événement.</p>") +
+    sec("Sans réseau (hors ligne)",
+      "<p>La caisse fonctionne <b>sans réseau</b> : chaque saisie (vente, caution, annulation, comptage) est d'abord enregistrée sur l'appareil, avec une copie de secours, puis envoyée à la base dès que le réseau revient (automatiquement, ou bouton <b>Synchroniser</b>).</p>" +
+      "<p>Ouvre l'onglet Caisse <b>une fois avec du réseau</b> avant l'événement pour préparer l'appareil. Une saisie n'est jamais comptée deux fois, même si la synchro est relancée.</p>" +
+      "<p><b>Télécharger une sauvegarde</b> crée un fichier à garder (ex. le soir, avant de synchroniser). <b>Restaurer</b> le recharge sur l'appareil si besoin. Si la base refuse une saisie (journée déjà validée…), elle est signalée dans la carte Synchronisation.</p>" +
+      "<p>Le pointage des heures, lui, a besoin du réseau (heure du serveur).</p>") +
+    sec("Stock du matin",
+      "<p>Dans Comptage du soir → Stock, touche la case <b>Début</b> d'une cuvée : saisis le nombre de <b>cartons complets</b> et de <b>bouteilles hors carton</b> (frigos…). Le total se calcule seul (6 bouteilles par carton par défaut, modifiable).</p>") +
     sec("Comptage du soir (onglet Caisse → Comptage)",
       "<p>Saisis le fond de caisse, les billets et pièces, chaque CB et chèque, puis le stock restant par cuvée. L'<b>écart</b> compare le CA de la caisse au CA du <b>compteur de ventes</b>. Le stock sert à contrôler les quantités : bouteilles vendues d'après le comptage face au compteur (6 coupes = 1 bouteille). La <b>valeur du stock</b> restant est calculée au prix à emporter.</p>" +
       "<p><b>Valider la journée</b> verrouille le comptage et les ventes du jour. Seul l'administrateur peut la rouvrir.</p>");

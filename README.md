@@ -10,7 +10,8 @@ Hébergement : GitHub Pages. Base de données : Supabase (PostgreSQL).
 | `index.html` | la page |
 | `xlsx.js` | génération du fichier Excel (planning complet d'un événement ou détail d'une personne) |
 | `config.js` | adresse et clé **Publishable** Supabase ; mentions RGPD de l'entreprise (bloc `rgpd`) |
-| `caisse.js` | onglet Caisse (compteur de ventes, comptage, stock, journal Excel) |
+| `caisse.js` | onglet Caisse (compteur de ventes, comptage, stock, journal Excel, mode hors ligne) |
+| `sw.js` | fonctionnement sans réseau (copie des fichiers de l'appli) |
 | `aide.js` | aide intégrée (menu ☰) : notice selon le profil + information RGPD |
 | `supabase/schema.sql` | installation neuve (tables + fonctions + premiers comptes + premier événement) |
 | `supabase/migration-v3.sql` | passage depuis la version « colonnes B/F/J » — **une seule fois** |
@@ -65,3 +66,9 @@ Supabase met en pause un projet gratuit sans activité en base pendant environ 7
 2. GitHub → Settings → Secrets and variables → Actions → New repository secret : `SUPABASE_URL` et `SUPABASE_KEY` (clé Publishable, jamais la clé secrète).
 3. Onglet Actions → « Maintien Supabase » → Run workflow pour tester (coche verte attendue).
 Sur un dépôt public, GitHub désactive les tâches planifiées après 60 jours sans activité sur le dépôt : réactiver depuis l'onglet Actions si un e-mail le signale.
+
+## Hors ligne
+La caisse enregistre chaque saisie sur l'appareil (localStorage + copie IndexedDB) puis l'envoie à la base (file d'attente, identifiant unique par saisie : pas de doublon). Sauvegarde / restauration par fichier JSON dans Caisse → Synchronisation. `sw.js` garde une copie des fichiers de l'appli pour l'ouvrir sans réseau (après une première ouverture en ligne).
+
+## Planning partagé
+Un responsable voit dans l'onglet Planning les horaires prévus des autres responsables de l'événement (lecture seule). Il ne voit ni ne corrige leurs heures.

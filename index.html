@@ -94,6 +94,24 @@ nav button{font-size:11px}
 .vt b{font-size:15px;padding-right:34px}.vt small{color:var(--mut);font-size:12px}.vt .vp{font-size:21px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}.vt .vx{color:var(--acc);font-weight:600}
 .vt .vn{position:absolute;top:8px;right:8px;background:var(--acc2);color:var(--acc);border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700}
 .vt:active{transform:scale(.97)}.vt.pend{opacity:.5}.vt:disabled{opacity:.55}
+/* Tablette / ordinateur en paysage : caisse sur toute la largeur, sans défilement */
+@media (min-width:900px){
+body.wcai .wrap{max-width:1240px}
+.vlay{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.vlay .card{margin:0 0 12px}
+.vside{position:sticky;top:8px;max-height:calc(100vh - 120px);overflow:auto}
+.chead{display:flex;gap:12px;align-items:center}.chead select{flex:1}.chead .sg{margin-top:0!important;flex:1.4}
+.ccols{columns:2;column-gap:16px}.ccols>*{break-inside:avoid}.ccols>.card,.ccols>.note{margin:0 0 12px;display:block}.ccols>.big{margin:0 0 12px}
+.vgrid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+}
+/* iPhone : tuiles compactes sur 3 colonnes */
+@media (max-width:520px){
+.vgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vt{min-height:74px;padding:8px}.vt b{font-size:13px;padding-right:20px;line-height:1.2}.vt small{font-size:11px}.vt .vp{font-size:17px;margin-top:2px}
+.vt .vn{font-size:11px;padding:0 5px;top:5px;right:5px}
+}
+.stkd{display:block;font-size:11px;color:var(--mut);text-align:center;margin-top:2px}
+input[data-stkd]{cursor:pointer}
 .pad-q{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;margin:6px 0 0}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .pad button{height:58px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:24px;font-weight:600}
@@ -231,8 +249,11 @@ async function rpc(fn, args) {
   const headers = { "Content-Type": "application/json", apikey: API_KEY };
   if (/^eyJ/.test(API_KEY)) headers.Authorization = "Bearer " + API_KEY;
   let r;
-  try { r = await fetch(API_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers, body: JSON.stringify(Object.assign({ p_code: CODE }, args || {})) }); }
+  // réseau faible : on abandonne au bout de 15 s (la saisie reste sur l'appareil)
+  const ctl = window.AbortController ? new AbortController() : null, tmo = ctl && setTimeout(() => ctl.abort(), 15000);
+  try { r = await fetch(API_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers, body: JSON.stringify(Object.assign({ p_code: CODE }, args || {})), signal: ctl ? ctl.signal : undefined }); }
   catch (x) { const e = new Error("réseau"); e.net = true; throw e; }
+  finally { if (tmo) clearTimeout(tmo); }
   if (!r.ok) { const t = await r.text(); const e = new Error(t); e.status = r.status; e.badCode = /code invalide/i.test(t); throw e; }
   return r.status === 204 ? null : r.json();
 }
@@ -322,7 +343,7 @@ async function pull() {
     for (const x of d.pointages) fresh[recKey(x.iso, x.uid)] = { iso: x.iso, uid: x.uid, start: x.start || "", end: x.end || "", sign: x.sign || "" };
     for (const k in dirty) { const x = dirty[k]; if (x.evt === EVT) fresh[recKey(x.iso, x.uid)] = x; }
     const changed = JSON.stringify({ e: d.evenement, p: d.personnes }) !== JSON.stringify(DATA && { e: DATA.evenement, p: DATA.personnes });
-    DATA = { evenement: d.evenement, personnes: d.personnes };
+    DATA = { evenement: d.evenement, personnes: d.personnes, collegues: d.collegues || [] };
     HOR = {}; for (const x of (d.horaires || [])) HOR[recKey(x.iso, x.uid)] = { d1: x.d1, f1: x.f1, d2: x.d2, f2: x.f2 };
     ls.set("ptg-hor", JSON.stringify(HOR));
     REAL = fresh; if (!TEST) recs = REAL; saveLocal();
@@ -496,6 +517,8 @@ $("weeks").addEventListener("click", e => {
 
 // ---------- Planning (lecture) : qui travaille quand, semaine par semaine ----------
 let VW = -1;  // index de la semaine affichée (-1 : semaine en cours)
+// Planning : les personnes visibles + (pour un responsable) les autres responsables de l'événement, en lecture seule
+const VP = () => P.concat(((DATA && DATA.collegues) || []).filter(c => !P.some(p => p.id === c.id)).map(c => ({ id: c.id, nom: c.nom, role: c.role, coll: true })));
 function renderVue() {
   const weeks = ROWS.filter(x => x.kind === "week");
   if (!weeks.length) { $("vwk").textContent = "Aucun événement"; $("vdates").textContent = ""; $("vdays").innerHTML = ""; $("vtot").innerHTML = ""; return; }
@@ -507,13 +530,13 @@ function renderVue() {
   $("vprev").style.visibility = VW > 0 ? "visible" : "hidden"; $("vnext").style.visibility = VW < weeks.length - 1 ? "visible" : "hidden";
   let h = "";
   for (const d of W.days) {
-    const who = P.map(p => ({ p, x: hor(d, p) })).filter(o => horTxt(o.x));
+    const who = VP().map(p => ({ p, x: hor(d, p) })).filter(o => horTxt(o.x));
     h += "<div class='card vday" + (d === today ? " vtoday" : "") + "'><div class='vhd'>" + rowByIso(d).label.replace(/ \d{4}$/, "") + (d === today ? " <span>aujourd'hui</span>" : "") + "</div>" +
-      (who.length ? who.map(o => "<div class='vrow" + (WHO && o.p.id === WHO.id ? " me" : "") + "'><span>" + escH(o.p.nom) + "</span><b>" + horTxt(o.x).replace(" · ", "<br>") + "</b></div>").join("")
+      (who.length ? who.map(o => "<div class='vrow" + (WHO && o.p.id === WHO.id ? " me" : "") + "'><span>" + escH(o.p.nom) + (o.p.coll ? " <small style='color:var(--mut)'>resp.</small>" : "") + "</span><b>" + horTxt(o.x).replace(" · ", "<br>") + "</b></div>").join("")
         : "<div class='vrow' style='color:var(--mut)'>Aucun horaire prévu</div>") + "</div>";
   }
   $("vdays").innerHTML = h;
-  const tot = P.map(p => ({ p, t: W.days.reduce((a, d) => a + horHours(hor(d, p)), 0) }));
+  const tot = VP().map(p => ({ p, t: W.days.reduce((a, d) => a + horHours(hor(d, p)), 0) }));
   $("vtot").innerHTML = "<tr><th>Prévu sur la semaine</th><th></th></tr>" + tot.map(o => "<tr><td>" + escH(o.p.nom) + "</td><td>" + (o.t ? fmtH(o.t) : "—") + "</td></tr>").join("");
 }
 $("vprev").onclick = () => { VW--; renderVue(); };
@@ -585,7 +608,7 @@ $("hweeks").addEventListener("click", e => {
 // ---------- Totaux, détail et export ----------
 function saveFile(bytes, name) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.href = URL.createObjectURL(bytes instanceof Blob ? bytes : new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
@@ -776,7 +799,7 @@ function renderAll() {
 }
 $("chips").onclick = e => { const b = e.target.closest("[data-p]"); if (!b) return; me = +b.dataset.p; ls.set("ptg-me-uid", P[me].id); horKey = ""; renderAll(); };
 function go(v) {
-  view = v;
+  view = v; document.body.classList.toggle("wcai", v === "caisse");
   for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x.dataset.v === v);
   for (const s of ["pointer", "vue", "planning", "horaires", "caisse", "export", "admin", "aide"]) $("v-" + s).classList.toggle("hide", s !== v);
   renderAll();
@@ -804,7 +827,9 @@ function rgpdFirst() {
 }
 setInterval(() => { if (view === "pointer") renderPointer(); }, 15000);
 
-caiInit();
+caiInit(); offInit();
+// Appli disponible sans réseau (cache des fichiers par le service worker)
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 // ---------- Démarrage ----------
 applyWho();
 if (!API_URL || /VOTRE/.test(API_URL + API_KEY)) setSync("local", "Base non configurée : renseigne config.js");

@@ -67,13 +67,24 @@ async function loadCaisse(force) {
   if (CAI && CAI.evt === EVT && !force) return renderCaisse();
   if (CD && CD.iso && caiTimer) force = false;
   caiLoading = true;
+  const same = CAI && CAI.evt === EVT;
   try {
     const r = await rpc("ptg_caisse", { p_evt: EVT });
-    const same = CAI && CAI.evt === EVT;
     CAI = { evt: EVT, produits: r.produits, jours: {}, ventes: r.ventes || [], caution: r.caution, t: Date.now() };
     for (const j of r.jours) CAI.jours[j.iso] = j;
-    if (!same) CD = null;
-  } catch (e) { $("caisse").innerHTML = "<div class='card' style='color:var(--warn)'>" + escH(explain(e)) + "</div>"; caiLoading = false; return; }
+    offMerge(); offSnap(); OFF.ok = Date.now();
+    // comptage du jour rechargé depuis la base, sauf s'il reste une saisie locale à envoyer
+    if (same && !caiPending && !OFF.q.some(o => o.k === "save" && o.evt === EVT)) CD = null;
+  } catch (e) {
+    caiLoading = false;
+    if (!e.net) { $("caisse").innerHTML = "<div class='card' style='color:var(--warn)'>" + escH(explain(e)) + "</div>"; return; }
+    // hors ligne : on travaille sur la copie enregistrée dans l'appareil
+    if (same) { CAI.t = Date.now(); return; }
+    const snap = offGet("ptg-cai-" + EVT);
+    if (!snap) { $("caisse").innerHTML = "<div class='card' style='color:var(--warn)'>Hors ligne et aucune copie de la caisse sur cet appareil.<br><span style='font-size:14px;color:var(--mut)'>Ouvre l'onglet Caisse une fois avec du réseau pour la préparer au travail hors ligne.</span></div>"; return; }
+    CAI = snap; CAI.t = Date.now(); offMerge();
+  }
+  if (!same) CD = null;
   caiLoading = false; renderCaisse();
 }
 function caiDay() {
@@ -106,21 +117,22 @@ function renderCaisse() {
     (ro ? "" : "<div class='li add'><input inputmode='decimal' placeholder='Montant, ex. 45,50' data-new='" + k + "'><button class='lnk' data-add='" + k + "'>Ajouter</button></div>") + "</div>";
   const stock = "<div class='card cai'><div class='ch'><b>Stock (bouteilles 75 cl)</b><b data-tot='btl'></b></div><div style='overflow-x:auto'><table class='stk'><tr><th></th><th>Début</th><th>Réassort</th><th>Restant</th><th>Vendu</th><th>Compteur</th><th>Valeur</th></tr>" +
     CAI.produits.map(p => { const st = d.stock[p.id];
-      return "<tr><td><b>" + escH(p.nom) + "</b><br><small>" + eur(isArt(p) ? p.prix : p.emp != null ? p.emp : p.prix) + (isArt(p) ? " l'unité" : "") + "</small></td>" + ["debut", "entrees", "restant"].map(f => "<td><input inputmode='numeric' data-stk='" + p.id + "|" + f + "' value='" + (st[f] === "" || st[f] == null ? "" : st[f]) + "' placeholder='" + (f === "restant" ? "?" : "0") + "'" + dis + "></td>").join("") +
+      return "<tr><td><b>" + escH(p.nom) + "</b><br><small>" + eur(isArt(p) ? p.prix : p.emp != null ? p.emp : p.prix) + (isArt(p) ? " l'unité" : "") + "</small></td>" + ["debut", "entrees", "restant"].map(f => "<td><input inputmode='numeric' data-stk='" + p.id + "|" + f + "'" + (f === "debut" && !isArt(p) ? " data-stkd='" + p.id + "' readonly" : "") + " value='" + (st[f] === "" || st[f] == null ? "" : st[f]) + "' placeholder='" + (f === "restant" ? "?" : "0") + "'" + dis + ">" +
+        (f === "debut" && !isArt(p) && st.dc != null ? "<small class='stkd' data-stkdl='" + p.id + "'>" + st.dc + " ct + " + (st.db || 0) + "</small>" : "") + "</td>").join("") +
         "<td data-v='" + p.id + "'></td><td data-c='" + p.id + "'></td><td data-m='" + p.id + "'></td></tr>"; }).join("") + "</table></div>" +
     "<div style='font-size:12px;color:var(--mut);margin-top:6px'>Vendu = début + réassort − restant compté. Le début est repris du restant de la veille. Compteur = bouteilles d'après le compteur de ventes (" + COUPES + " coupes = 1 bouteille). Valeur = restant × prix à emporter.</div><div class='li big2' style='margin-top:6px'><span>Valeur du stock restant</span><b data-tot='val'></b></div></div>";
-  const head = "<div class='card'><select id='cday' style='width:100%;font:inherit;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'>" + opts + "</select>" + seg + "</div>";
+  const head = "<div class='card chead'><select id='cday' style='width:100%;font:inherit;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'>" + opts + "</select>" + seg + "</div>";
   if (CMODE === "compteur") { el.innerHTML = head + venHTML(iso, ro); if (Date.now() - CAI.t > 30000) loadCaisse(true); return; }
-  el.innerHTML = head +
+  el.innerHTML = head + "<div class='ccols'>" +
     "<div class='note' id='cnote' style='" + (ro ? "background:var(--acc2);color:var(--acc)" : "") + "'>" + (ro ? "Journée validée par " + escH(C.par || "?") + ". Lecture seule." : C.maj ? "Brouillon enregistré" + (C.par ? " par " + escH(C.par) : "") + " — enregistrement automatique." : "Nouvelle journée — enregistrement automatique à chaque saisie.") + "</div>" +
     "<div class='card cai'><div class='ch'><b>Fond de caisse</b></div><div class='li'><span>Fond du matin</span><input inputmode='decimal' data-fond value='" + eurIn(d.fond) + "' placeholder='0,00'" + dis + " style='max-width:120px;text-align:right'></div></div>" +
     "<div class='card cai'><div class='ch'><b>Espèces comptées</b><b data-tot='esp'></b></div><table class='cnt'><tr><th colspan='3' style='text-align:left'>Billets</th></tr>" + BILLETS.map(v => step("billets", v)).join("") +
     "<tr><th colspan='3' style='text-align:left'>Pièces</th></tr>" + PIECES.map(v => step("pieces", v)).join("") + "</table></div>" +
     liste("cb", "Cartes bancaires", "CB") + liste("cheques", "Chèques", "Chèque") + stock +
-    "<div class='card cai' id='crecap'></div>" +
+    "<div class='card cai' id='crecap'></div>" + offStatusHTML() +
     (ro ? (role() === "admin" ? "<button class='big' id='creopen' style='background:var(--warn)'>Rouvrir la journée</button>" : "")
         : "<button class='big' id='cvalid'>Valider la journée</button>") +
-    "<button class='big' id='cexp' style='background:var(--card);color:var(--acc);border:1px solid var(--acc)'>Exporter le journal (.xlsx)</button>";
+    "<button class='big' id='cexp' style='background:var(--card);color:var(--acc);border:1px solid var(--acc)'>Exporter le journal (.xlsx)</button></div>";
   caiTotals();
 }
 function caiTotals() {
@@ -140,17 +152,17 @@ function caiTotals() {
       : "<div class='li' style='color:var(--mut)'><span>Aucune vente au compteur ce jour</span><b></b></div>");
 }
 // Enregistrement automatique (après 0,8 s sans saisie)
+let caiPending = false;
 function caiSave(cloture) {
-  clearTimeout(caiTimer); setSync("loading", "Enregistrement…");
+  clearTimeout(caiTimer); setSync("loading", "Enregistrement…"); caiPending = true;
   caiTimer = setTimeout(async () => {
+    caiPending = false;
     const C = CD; if (!C) return;
-    try {
-      await rpc("ptg_caisse_save", { p_evt: EVT, p_iso: C.iso, p_data: C.d, p_cloture: !!cloture });
-      CAI.jours[C.iso] = { iso: C.iso, data: JSON.parse(JSON.stringify(C.d)), cloture: !!cloture, par: WHO.nom, maj: new Date().toISOString() };
-      setSync("ok", "Caisse enregistrée");
-      const n = $("cnote"); if (n && !cloture) n.textContent = "Brouillon enregistré à " + hm(new Date()) + " — enregistrement automatique.";
-      if (cloture !== undefined) { CD = null; renderCaisse(); if (cloture) infoBox("Journée du " + rowByIso(C.iso).label + " validée."); }
-    } catch (e) { setSync("local", "Caisse non enregistrée"); infoBox(escH(explain(e)), true); }
+    // enregistré d'abord sur l'appareil, envoyé à la base dès que possible
+    CAI.jours[C.iso] = { iso: C.iso, data: JSON.parse(JSON.stringify(C.d)), cloture: !!cloture, par: WHO.nom, maj: new Date().toISOString() };
+    offSave(C.iso, C.d, !!cloture);
+    const n = $("cnote"); if (n && !cloture) n.textContent = "Brouillon enregistré sur l'appareil à " + hm(new Date()) + (OFF.q.length ? " — envoi à la synchro." : ".");
+    if (cloture !== undefined) { CD = null; renderCaisse(); if (cloture) infoBox("Journée du " + rowByIso(C.iso).label + " validée." + (navigator.onLine === false ? "<br><span style='font-size:15px;color:var(--mut)'>Hors ligne : la validation sera envoyée à la prochaine synchro.</span>" : "")); }
   }, cloture === undefined ? 800 : 0);
 }
 function caiInit() {
@@ -168,6 +180,7 @@ function caiInit() {
   el.addEventListener("toggle", e => { if (e.target.id) VOPEN[e.target.id] = e.target.open; }, true);
   el.addEventListener("change", e => { if (e.target.id === "cday") { CDAY = e.target.value; CD = null; renderCaisse(); } });
   el.addEventListener("click", e => {
+    const sd = e.target.closest("[data-stkd]"); if (sd && !sd.disabled && CD && !CD.cloture) return stockDebut(+sd.dataset.stkd);
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.cm) { CMODE = b.dataset.cm; ls.set("ptg-cmode", CMODE); return renderCaisse(); }
     if (venClick(b)) return;
@@ -235,7 +248,7 @@ function venHTML(iso, ro) {
     const pr = venPrix(p, fmt, VLIEU), x = va.p[p.id] || {}, n = fmt === "C" ? x.cB : VLIEU === "B" ? x.bB : x.bE;
     tiles.push("<button class='vt' data-vt='" + p.id + "|" + fmt + "'" + dis + (pr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") +
       "<b>" + escH(p.nom) + "</b><small>" + (fmt === "C" ? "Coupe" : isArt(p) ? "À l'unité" : "Bouteille 75 cl") + "</small>" +
-      "<span class='vp'>" + (pr ? eur(pr) : "Prix à définir") + "</span></button>");
+      (pr ? "<span class='vp'>" + eur(pr) + "</span>" : "<small style='margin-top:auto'>Prix à définir</small>") + "</button>");
   }
   const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm));
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
@@ -250,14 +263,16 @@ function venHTML(iso, ro) {
   const rows = CAI.produits.filter(p => va.p[p.id]).map(p => { const x = va.p[p.id];
     return "<tr><td>" + escH(p.nom) + "</td><td>" + (x.cB || "") + "</td><td>" + (x.bB || "") + "</td><td>" + (x.bE || "") + "</td><td>" + eur(x.m) + "</td></tr>"; }).join("");
   return (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
+    "<div class='vlay'><div class='vmain'>" +
     "<div class='card cai'><div class='sg'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
-    "<div class='vgrid'>" + tiles.join("") + "</div></div>" + cauCard +
+    "<div class='vgrid'>" + tiles.join("") + "</div></div></div><div class='vside'>" +
     "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
-      (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" +
+      (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
       "<div class='li'><span>Bar</span><b>" + eur(va.mB) + "</b></div><div class='li'><span>À emporter</span><b>" + eur(va.mE) + "</b></div>" +
       (c.nP || c.nR ? "<div class='li'><span>Verres non rendus <small style='color:var(--mut)'>(" + c.nP + " cautions prises, " + c.nR + " rendues)</small></span><b>" + eur(c.P - c.R) + "</b></div>" : "") +
       (rows ? "<div style='overflow-x:auto;margin-top:6px'><table class='stk'><tr><th></th><th>Coupes</th><th>Bar</th><th>Emp.</th><th>Montant</th></tr>" + rows + "</table></div>" : "") + "</div>" +
+    offStatusHTML() +
     (mine.length ? "<details class='card cai fold' id='vlist'" + (VOPEN.vlist ? " open" : "") + "><summary><b>Dernières saisies</b><small>" + (adm ? "toutes" : "les miennes") + "</small></summary>" +
       mine.slice(-15).reverse().map(v => "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (adm && !v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + (ro ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>") + "</div>").join("") + "</details>" : "") +
     (adm ? "<details class='card cai fold' id='vtarifs'" + (VOPEN.vtarifs ? " open" : "") + "><summary><b>Tarifs de cet événement</b><small>admin</small></summary>" +
@@ -269,7 +284,7 @@ function venHTML(iso, ro) {
         "<input class='tcol' data-tarif='emp' inputmode='decimal' placeholder='" + eurIn(p.prix_evt || p.prix_gen) + "' value='" + eurIn(p.emp_evt) + "'>" +
         "<input class='tcol' data-tarif='coupe' inputmode='decimal' placeholder='—' value='" + eurIn(p.coupe) + "'></div>")).join("") +
       "<div class='li'><span style='flex:1'>Caution par verre</span><input class='tcol' data-tarif='caution' inputmode='decimal' placeholder='—' value='" + eurIn(CAI.caution) + "'></div>" +
-      "<button class='lnk' data-tsave style='margin-top:8px'>Enregistrer les tarifs</button></details>" : "");
+      "<button class='lnk' data-tsave style='margin-top:8px'>Enregistrer les tarifs</button></details>" : "") + "</div></div>";
 }
 // Pavé numérique de quantité (0 à 9, effacer, retour arrière), puis enregistrement.
 // o = { titre, prix, signe, modes (choix espèces / CB), envoi(q, mode) → promesse de la ligne enregistrée, tuile }
@@ -293,11 +308,7 @@ function venPad(o) {
   $("mno").onclick = close;
   $("myes").onclick = () => {
     if (!q) return; const n = +q; close();
-    vBusy = true; o.tuile.classList.add("pend");
-    o.envoi(n, mode)
-      .then(v => { CAI.ventes.push(v); setSync("ok", "Enregistré"); })
-      .catch(e => infoBox("Saisie <b>non enregistrée</b> : " + escH(explain(e)), true))
-      .finally(() => { vBusy = false; renderCaisse(); });
+    offAdd(o.op(n, mode)); renderCaisse();
   };
   show();
 }
@@ -309,20 +320,18 @@ function venClick(b) {
     if (!venPrix(p, fmt, VLIEU)) { infoBox("Prix " + (fmt === "C" ? "de la coupe" : "de la bouteille") + " non défini pour « " + escH(p.nom) + " ».<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
     const lieu = fmt === "C" ? "B" : VLIEU;
     venPad({ titre: (fmt === "C" ? "Coupe" : isArt(p) ? "Article" : "Bouteille") + " · " + escH(p.nom) + (fmt === "B" ? (lieu === "B" ? " · bar" : " · à emporter") : ""), prix: venPrix(p, fmt, lieu), tuile: b,
-      envoi: n => rpc("ptg_vente_add", { p_evt: EVT, p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: n }) });
+      op: n => ({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: n, p_prix: venPrix(p, fmt, lieu) } }) });
     return true;
   }
   if (d.vc) {
     if (!CAI.caution) { infoBox("Montant de la caution non défini.<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
     venPad({ titre: d.vc === "P" ? "Caution prise" : "Caution rendue", prix: CAI.caution, signe: d.vc === "R" ? "−" : "", modes: true, tuile: b,
-      envoi: (n, mode) => rpc("ptg_caution_add", { p_evt: EVT, p_iso: iso, p_sens: d.vc, p_mode: mode, p_qte: n }) });
+      op: (n, mode) => ({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: d.vc, p_mode: mode, p_qte: n, p_prix: CAI.caution } }) });
     return true;
   }
   if (d.vun || d.vdel) {
-    const id = +(d.vun || d.vdel), v = CAI.ventes.find(x => x[0] === id); if (!v) return true;
-    const go = () => rpc("ptg_vente_annuler", { p_evt: EVT, p_id: id })
-      .then(() => { CAI.ventes = CAI.ventes.filter(x => x[0] !== id); setSync("ok", "Vente annulée"); renderCaisse(); })
-      .catch(e => infoBox(escH(explain(e)), true));
+    const raw = d.vun || d.vdel, id = /^\d+$/.test(raw) ? +raw : raw, v = CAI.ventes.find(x => x[0] === id); if (!v) return true;
+    const go = () => { offDel(v); renderCaisse(); };
     if (d.vun) go(); else confirmBox("Annuler cette saisie ?<br><b>" + v[5] + " × " + (isCau(v) ? "caution " + (v[3] === "P" ? "prise" : "rendue") : escH((CAI.produits.find(p => p.id === v[2]) || {}).nom || "?")) + "</b> · " + eur(v[5] * v[6]), go, "Annuler la saisie");
     return true;
   }
@@ -336,4 +345,164 @@ function venClick(b) {
     return true;
   }
   return false;
+}
+
+// Stock du matin : cartons complets × bouteilles par carton + bouteilles hors carton (frigos…)
+function stockDebut(pid) {
+  const p = CAI.produits.find(x => x.id === pid), st = CD.d.stock[pid];
+  const t0 = st.ct || +ls.get("ptg-carton") || 6;
+  const inp = (id, lab, v) => "<label style='display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0'><span>" + lab + "</span><input id='" + id + "' inputmode='numeric' value='" + (v == null || v === "" ? "" : v) + "' placeholder='0' style='width:96px;font:inherit;font-size:22px;text-align:center;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'></label>";
+  confirmBox("<b>Stock du matin · " + escH(p.nom) + "</b>" +
+    inp("skc", "Cartons complets", st.dc != null ? st.dc : (st.debut !== "" && st.debut != null ? Math.floor(st.debut / t0) : "")) +
+    inp("skb", "Bouteilles hors carton <small style='color:var(--mut)'>(frigos…)</small>", st.dc != null ? st.db : (st.debut !== "" && st.debut != null ? st.debut % t0 : "")) +
+    inp("skt", "Bouteilles par carton", t0) +
+    "<div id='skr' style='font-size:20px;font-weight:700;margin-top:6px'></div>", () => {
+      const v = id => Math.max(0, parseInt($(id).value) || 0), c = v("skc"), b = v("skb"), t = v("skt") || 6;
+      st.dc = c; st.db = b; st.ct = t; st.debut = c * t + b; ls.set("ptg-carton", String(t));
+      const i = $("caisse").querySelector("[data-stkd='" + pid + "']"); if (i) i.value = st.debut;
+      CD.d.stock[pid] = st; caiSave(); renderCaisse();
+    }, "Valider");
+  const show = () => { const v = id => Math.max(0, parseInt($(id).value) || 0), t = v("skt") || 6; $("skr").textContent = v("skc") + " × " + t + " + " + v("skb") + " = " + (v("skc") * t + v("skb")) + " bouteilles"; };
+  $("mtxt").oninput = show; show(); setTimeout(() => { const i = $("skc"); i.focus(); i.select(); }, 50);
+  const off = () => { $("mtxt").oninput = null; }; $("myes").addEventListener("click", off, { once: true }); $("mno").addEventListener("click", off, { once: true });
+}
+
+// ===================== Hors ligne : file d'attente, copie locale, sauvegarde, synchro =====================
+// Chaque saisie est d'abord enregistrée sur l'appareil (localStorage + copie IndexedDB), puis envoyée à la base.
+// Une saisie porte un identifiant unique (cid) : la rejouer ne l'enregistre jamais deux fois.
+// File OFF.q : { k: "add", fn, evt, cid, args } | { k: "del", evt, id } | { k: "save", evt, iso, data, cloture }
+const OFF = { q: [], rej: [], busy: false, ok: 0 };
+function offGet(k) { try { return JSON.parse(ls.get(k) || "null"); } catch (e) { return null; } }
+function offPut(k, v) { ls.set(k, JSON.stringify(v)); idbPut(k, v); }
+const uuid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() :
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === "x" ? r : (r & 3 | 8)).toString(16); });
+// Copie de secours dans IndexedDB (résiste mieux au nettoyage du navigateur que localStorage seul)
+let IDB = null;
+function idbOpen() {
+  if (IDB || !window.indexedDB) return IDB;
+  IDB = new Promise(res => { try { const r = indexedDB.open("ptg-sauvegarde", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } });
+  return IDB;
+}
+function idbPut(k, v) { const o = idbOpen(); if (o) o.then(db => { if (db) try { db.transaction("kv", "readwrite").objectStore("kv").put(JSON.parse(JSON.stringify(v)), k); } catch (e) {} }); }
+function idbGet(k) { const o = idbOpen(); return o ? o.then(db => db ? new Promise(res => { try { const r = db.transaction("kv").objectStore("kv").get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }) : null) : Promise.resolve(null); }
+function offPersist() { offPut("ptg-q", OFF.q); offPut("ptg-rej", OFF.rej); }
+function offSnap() { if (CAI && CAI.evt) offPut("ptg-cai-" + CAI.evt, CAI); }
+function offRowFrom(op) {
+  const a = op.args, now = new Date(), hh = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  return op.fn === "ptg_caution_add"
+    ? [op.cid, a.p_iso, null, a.p_sens, "B", a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode, op.cid, 1]
+    : [op.cid, a.p_iso, a.p_pid, a.p_fmt, a.p_lieu, a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, null, op.cid, 1];
+}
+// Recolle les saisies pas encore envoyées sur les données reçues de la base
+function offMerge() {
+  if (!CAI) return;
+  const mine = OFF.q.filter(o => o.evt === CAI.evt), have = new Set(CAI.ventes.map(v => v[11]).filter(Boolean));
+  const del = new Set(mine.filter(o => o.k === "del").map(o => o.id));
+  CAI.ventes = CAI.ventes.filter(v => !del.has(v[0]));
+  for (const o of mine) {
+    if (o.k === "add" && !have.has(o.cid)) { CAI.ventes.push(o.row || offRowFrom(o)); have.add(o.cid); }
+    if (o.k === "save") CAI.jours[o.iso] = { iso: o.iso, data: JSON.parse(JSON.stringify(o.data)), cloture: o.cloture, par: WHO ? WHO.nom : "", maj: o.at };
+  }
+}
+function offAdd(o) {
+  const op = { k: "add", fn: o.fn, evt: EVT, cid: uuid(), args: Object.assign({ p_evt: EVT }, o.args), at: new Date().toISOString() };
+  op.args.p_cid = op.cid; op.args.p_at = op.at; op.row = offRowFrom(op);
+  OFF.q.push(op); CAI.ventes.push(op.row); offPersist(); offSnap(); offFlush();
+}
+function offDel(v) {
+  CAI.ventes = CAI.ventes.filter(x => x !== v);
+  if (v[12]) { // pas encore envoyée : on la retire simplement de la file
+    const i = OFF.q.findIndex(o => o.k === "add" && o.cid === v[11]);
+    if (i >= 0) OFF.q.splice(i, 1); else OFF.q.push({ k: "del", evt: EVT, cid: v[11] }); // en cours d'envoi : annulée après
+  } else OFF.q.push({ k: "del", evt: EVT, id: v[0] });
+  offPersist(); offSnap(); offFlush();
+}
+function offSave(iso, data, cloture) {
+  OFF.q = OFF.q.filter(o => !(o.k === "save" && o.evt === EVT && o.iso === iso));
+  OFF.q.push({ k: "save", evt: EVT, iso, data: JSON.parse(JSON.stringify(data)), cloture, at: new Date().toISOString() });
+  offPersist(); offSnap(); offFlush();
+}
+// Envoie la file dans l'ordre. Réseau absent : on s'arrête et on réessaie plus tard. Refus de la base : mis de côté (rejets).
+async function offFlush(manuel) {
+  if (OFF.busy || !CODE) return; if (!OFF.q.length) { if (manuel) offStatus(); return; }
+  OFF.busy = true; offStatus();
+  let net = false;
+  while (OFF.q.length) {
+    const o = OFF.q[0];
+    try {
+      if (o.k === "add") {
+        const row = await rpc(o.fn, o.args);
+        const still = OFF.q[0] === o; if (still) OFF.q.shift();
+        const c = CAI && CAI.evt === o.evt ? CAI : null;
+        if (c) { const i = c.ventes.findIndex(v => v[11] === o.cid); if (i >= 0) c.ventes[i] = row; }
+        const late = OFF.q.findIndex(x => x.k === "del" && x.cid === o.cid); // annulée pendant l'envoi
+        if (late >= 0) { OFF.q[late] = { k: "del", evt: o.evt, id: row[0] }; if (c) c.ventes = c.ventes.filter(v => v[0] !== row[0]); }
+      } else if (o.k === "del") {
+        if (o.id != null) await rpc("ptg_vente_annuler", { p_evt: o.evt, p_id: o.id });
+        OFF.q.shift();
+      } else if (o.k === "save") {
+        await rpc("ptg_caisse_save", { p_evt: o.evt, p_iso: o.iso, p_data: o.data, p_cloture: o.cloture });
+        OFF.q.shift();
+      } else OFF.q.shift();
+    } catch (e) {
+      if (e.net || e.timeout) { net = true; break; }
+      if (e.badCode) break;
+      OFF.q.shift(); OFF.rej.push(Object.assign({ erreur: explain(e), le: new Date().toISOString() }, o));
+      if (CAI && o.k === "add") CAI.ventes = CAI.ventes.filter(v => v[11] !== o.cid);
+    }
+    offPersist();
+  }
+  OFF.busy = false; offPersist(); offSnap();
+  if (!net) OFF.ok = Date.now();
+  setSync(net ? "local" : "ok", net ? "Hors ligne — " + OFF.q.length + " saisie(s) sur l'appareil" : "Caisse synchronisée");
+  if (view === "caisse") { const a = document.activeElement; if (!($("caisse").contains(a) && a.tagName === "INPUT")) renderCaisse(); else offStatus(); }
+  if (OFF.rej.length && !OFF.rejVu) { OFF.rejVu = true; infoBox("<b>" + OFF.rej.length + " saisie(s) refusée(s) par la base</b> pendant la synchro (ex. journée déjà validée).<br><span style='font-size:15px;color:var(--mut)'>Détail dans Caisse → Compteur → Synchronisation.</span>", true); }
+}
+function offStatusHTML() {
+  const n = OFF.q.length, off = navigator.onLine === false;
+  return "<div class='card cai' id='vsync'><div class='ch'><b>Synchronisation</b><small style='color:" + (n ? "var(--warn)" : "var(--acc)") + "'>" +
+    (OFF.busy ? "envoi en cours…" : n ? n + " saisie" + (n > 1 ? "s" : "") + " sur l'appareil" + (off ? " · hors ligne" : "") : "tout est envoyé") + "</small></div>" +
+    "<div style='font-size:13px;color:var(--mut)'>" + (OFF.ok ? "Dernière synchro : " + hm(new Date(OFF.ok)) + ". " : "") + "Les saisies sont gardées sur cet appareil (avec copie de secours) et envoyées dès que le réseau revient.</div>" +
+    (OFF.rej.length ? "<div class='note' style='margin:8px 0'>" + OFF.rej.length + " saisie(s) refusée(s) : " + OFF.rej.slice(-3).map(r => escH(r.erreur)).join(" · ") + " <button class='lnk' data-offrej>Effacer</button></div>" : "") +
+    "<div class='li' style='border:0;gap:12px;flex-wrap:wrap'><button class='lnk' data-offsync>Synchroniser</button><button class='lnk' data-offdl>Télécharger une sauvegarde</button><label class='lnk' style='cursor:pointer'>Restaurer<input type='file' accept='.json,application/json' data-offup hidden></label></div></div>";
+}
+function offStatus() { const c = $("vsync"); if (c) c.outerHTML = offStatusHTML(); }
+// Sauvegarde fichier : file d'attente, rejets et copies locales de la caisse
+function offBackup() {
+  const caisses = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^ptg-cai-/.test(k)) caisses[k] = offGet(k); }
+  const b = { app: "Planning Événements", type: "sauvegarde-caisse", le: new Date().toISOString(), par: WHO && WHO.nom, file: OFF.q, rejets: OFF.rej, caisses };
+  const d = new Date(), f = "sauvegarde-caisse-" + isoOf(d) + "-" + String(d.getHours()).padStart(2, "0") + "h" + String(d.getMinutes()).padStart(2, "0") + ".json";
+  saveFile(new Blob([JSON.stringify(b)], { type: "application/json" }), f);
+}
+function offRestore(file) {
+  const r = new FileReader();
+  r.onload = () => {
+    let b; try { b = JSON.parse(r.result); } catch (e) { return infoBox("Fichier de sauvegarde illisible.", true); }
+    if (!b || b.type !== "sauvegarde-caisse" || !Array.isArray(b.file)) return infoBox("Ce fichier n'est pas une sauvegarde de caisse.", true);
+    const have = new Set(OFF.q.map(o => o.cid).filter(Boolean)); let n = 0;
+    // on ne rejoue que les ventes / cautions (sans risque de doublon) et les comptages de jours inconnus de cet appareil
+    for (const o of b.file) {
+      const ok = o.k === "add" ? !have.has(o.cid) : o.k === "save" ? !(CAI && CAI.evt === o.evt && CAI.jours[o.iso]) && !OFF.q.some(x => x.k === "save" && x.evt === o.evt && x.iso === o.iso) : false;
+      if (ok) { OFF.q.push(o); n++; }
+    }
+    offPersist(); if (CAI) { offMerge(); offSnap(); }
+    infoBox(n + " saisie(s) restaurée(s) depuis la sauvegarde du " + escH(new Date(b.le).toLocaleString("fr-FR")) + ".<br><span style='font-size:15px;color:var(--mut)'>Elles seront envoyées à la synchro. Une saisie déjà présente dans la base n'est jamais comptée deux fois.</span>");
+    renderCaisse(); offFlush(true);
+  };
+  r.readAsText(file);
+}
+function offInit() {
+  OFF.q = offGet("ptg-q") || []; OFF.rej = offGet("ptg-rej") || [];
+  // localStorage vidé par le navigateur ? On reprend la copie IndexedDB
+  if (!OFF.q.length) idbGet("ptg-q").then(q => { if (Array.isArray(q) && q.length && !OFF.q.length) { OFF.q = q; ls.set("ptg-q", JSON.stringify(q)); if (CAI) { offMerge(); renderCaisse(); } offFlush(); } });
+  window.addEventListener("online", () => offFlush());
+  setInterval(() => { if (OFF.q.length) offFlush(); }, 60000);
+  const el = $("caisse");
+  el.addEventListener("click", e => {
+    const b = e.target.closest("[data-offsync],[data-offdl],[data-offrej]"); if (!b) return;
+    if (b.dataset.offsync !== undefined) { OFF.rejVu = false; offFlush(true).then(() => loadCaisse(true)); }
+    if (b.dataset.offdl !== undefined) offBackup();
+    if (b.dataset.offrej !== undefined) confirmBox("Effacer la liste des saisies refusées ?<br><span style='font-size:15px;color:var(--mut)'>Pense à télécharger une sauvegarde avant si tu veux les garder.</span>", () => { OFF.rej = []; offPersist(); offStatus(); }, "Effacer");
+  });
+  el.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.offup !== undefined && e.target.files[0]) offRestore(e.target.files[0]); });
 }
