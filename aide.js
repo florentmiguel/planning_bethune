@@ -46,10 +46,12 @@ function aideHTML(role) {
       "<p>Ouvre l'onglet Caisse <b>une fois avec du réseau</b> avant l'événement pour préparer l'appareil. Une saisie n'est jamais comptée deux fois, même si la synchro est relancée.</p>" +
       "<p><b>Télécharger une sauvegarde</b> crée un fichier à garder (ex. le soir, avant de synchroniser). <b>Restaurer</b> le recharge sur l'appareil si besoin. Si la base refuse une saisie (journée déjà validée…), elle est signalée dans la carte Synchronisation.</p>" +
       "<p>Le pointage des heures, lui, a besoin du réseau (heure du serveur).</p>") +
-    sec("Stock du matin",
-      "<p>Dans Comptage du soir → Stock, touche la case <b>Début</b> d'une cuvée : saisis le nombre de <b>cartons complets</b> et de <b>bouteilles hors carton</b> (frigos…). Le total se calcule seul (6 bouteilles par carton par défaut, modifiable).</p>") +
+    sec("Stock",
+      "<p>Les chiffres <b>en gris</b> sont calculés : début = restant de la veille ; restant = début + réassort − ventes du compteur. Tu n'as rien à saisir si tout est juste.</p>" +
+      "<p><b>Comptage le soir</b> : tape le restant réel ; il remplace le calcul et devient le début du lendemain. L'écart (compté − calculé) s'affiche.</p>" +
+      "<p><b>Comptage le matin</b> : touche la case <b>Début</b> et saisis les <b>cartons complets</b> et les <b>bouteilles hors carton</b> (frigos…), 6 bouteilles par carton par défaut. « Reprendre le stock calculé » annule ce comptage.</p>") +
     sec("Comptage du soir (onglet Caisse → Comptage)",
-      "<p>Saisis le fond de caisse, les billets et pièces, chaque CB et chèque, puis le stock restant par cuvée. L'<b>écart</b> compare le CA de la caisse au CA du <b>compteur de ventes</b>. Le stock sert à contrôler les quantités : bouteilles vendues d'après le comptage face au compteur (6 coupes = 1 bouteille). La <b>valeur du stock</b> restant est calculée au prix à emporter.</p>" +
+      "<p>Saisis le fond de caisse, les billets et pièces, chaque CB et chèque, puis le stock restant par cuvée. L'<b>écart</b> compare le CA de la caisse au CA du <b>compteur de ventes</b>. Le <b>stock se déduit en temps réel</b> des ventes du compteur (7 coupes = 1 bouteille) ; le stock restant est aussi affiché sur chaque tuile. La <b>valeur du stock</b> restant est calculée au prix à emporter.</p>" +
       "<p><b>Valider la journée</b> verrouille le comptage et les ventes du jour. Seul l'administrateur peut la rouvrir.</p>");
   const adm =
     sec("Pointer pour quelqu'un",
