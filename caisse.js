@@ -296,7 +296,7 @@ function venHTML(iso, ro) {
   return (iso !== auj && rowByIso(auj) ? "<div class='note' style='display:flex;justify-content:space-between;align-items:center;gap:10px'><span>Attention : tu saisis sur le <b>" + escH(rowByIso(iso).label) + "</b>, pas aujourd'hui.</span><button class='lnk' data-vauj>Aujourd'hui</button></div>" : "") +
     (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
     "<div class='vlay'><div class='vmain'>" +
-    "<div class='card cai'><div class='sg'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
+    "<div class='card cai'><div class='lieu'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
     "<div class='vgrid'>" + tiles.join("") + "</div></div></div><div class='vside'>" +
     "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
       (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +

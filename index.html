@@ -111,6 +111,11 @@ body.wcai .wrap{max-width:1240px}
 .vt .vn{font-size:11px;padding:0 5px;top:5px;right:5px}
 }
 .cnt tr.sst td{font-weight:700;border-top:1px solid var(--line);padding-top:8px}.cnt tr.sst td:last-child{text-align:right}
+/* Bar / À emporter : deux grands boutons de même taille */
+.lieu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lieu button{height:60px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:19px;font-weight:700}
+.lieu button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.lieu button:active{transform:scale(.98)}
 .vt .vs{font-size:11px;color:var(--mut)}
 .stk input::placeholder{color:var(--mut);opacity:.8}
 .stkd{display:block;font-size:11px;color:var(--mut);text-align:center;margin-top:2px}
