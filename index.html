@@ -116,6 +116,16 @@ body.wcai .wrap{max-width:1240px}
 .lieu button{height:60px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:19px;font-weight:700}
 .lieu button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .lieu button:active{transform:scale(.98)}
+/* Groupes de tuiles : Coupes / Bouteilles / Capsules */
+.vgroups{display:flex;flex-direction:column;gap:14px;margin-top:12px}
+.vgrp h4{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.vgrp .vgrid{margin-top:0}
+@media (max-width:520px){.vgrp .vgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:900px){
+.vgroups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
+.vgrp{grid-column:span var(--span)}
+.vgrp .vgrid{grid-template-columns:repeat(var(--span),minmax(0,1fr));gap:8px}
+}
 .vt .vs{font-size:11px;color:var(--mut)}
 .stk input::placeholder{color:var(--mut);opacity:.8}
 .stkd{display:block;font-size:11px;color:var(--mut);text-align:center;margin-top:2px}

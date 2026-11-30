@@ -272,14 +272,20 @@ function caiExport() {
 function venPrix(p, fmt, lieu) { return fmt === "C" ? p.coupe : isArt(p) || lieu !== "E" ? p.prix : p.emp; }
 function venHTML(iso, ro) {
   const va = venAgg(iso), adm = role() === "admin", dis = ro ? " disabled" : "", SJ = stockJour(iso);
-  const tiles = [];
-  for (const p of CAI.produits) for (const fmt of VLIEU === "B" && !isArt(p) ? ["C", "B"] : ["B"]) {
+  // Tuiles regroupées : Coupes / Bouteilles / Capsules (articles à l'unité)
+  const tile = (p, fmt) => {
     const pr = venPrix(p, fmt, VLIEU), x = va.p[p.id] || {}, n = fmt === "C" ? x.cB : VLIEU === "B" ? x.bB : x.bE;
-    tiles.push("<button class='vt' data-vt='" + p.id + "|" + fmt + "'" + dis + (pr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") +
+    return "<button class='vt' data-vt='" + p.id + "|" + fmt + "'" + dis + (pr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") +
       "<b>" + escH(p.nom) + "</b><small>" + (fmt === "C" ? "Coupe" : isArt(p) ? "À l'unité" : "Bouteille 75 cl") + "</small>" +
       (pr ? "<span class='vp'>" + eur(pr) + "</span>" : "<small style='margin-top:auto'>Prix à définir</small>") +
-      (SJ[p.id] ? "<small class='vs'" + (SJ[p.id].restant <= 0 ? " style='color:var(--warn)'" : "") + ">Stock " + fmtEq(SJ[p.id].restant) + (isArt(p) ? "" : " btl") + "</small>" : "") + "</button>");
-  }
+      (SJ[p.id] ? "<small class='vs'" + (SJ[p.id].restant <= 0 ? " style='color:var(--warn)'" : "") + ">Stock " + fmtEq(SJ[p.id].restant) + (isArt(p) ? "" : " btl") + "</small>" : "") + "</button>";
+  };
+  const vins = CAI.produits.filter(p => !isArt(p)), arts = CAI.produits.filter(isArt);
+  // en paysage : 5 colonnes = coupes (2) + bouteilles (2) + capsules (1)
+  const groupes = (VLIEU === "B" ? [["Coupes", vins.map(p => tile(p, "C")), 2]] : [])
+    .concat([[VLIEU === "B" ? "Bouteilles 75 cl" : "Bouteilles 75 cl à emporter", vins.map(p => tile(p, "B")), 2], ["Capsules", arts.map(p => tile(p, "B")), 1]])
+    .filter(g => g[1].length);
+  const tilesHTML = "<div class='vgroups'>" + groupes.map(g => "<div class='vgrp' style='--span:" + g[2] + "'><div class='vgrid'>" + g[1].join("") + "</div></div>").join("") + "</div>";
   const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm));
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
   const lbl = v => isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
@@ -297,7 +303,7 @@ function venHTML(iso, ro) {
     (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
     "<div class='vlay'><div class='vmain'>" +
     "<div class='card cai'><div class='lieu'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
-    "<div class='vgrid'>" + tiles.join("") + "</div></div></div><div class='vside'>" +
+    tilesHTML + "</div></div><div class='vside'>" +
     "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
       (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
