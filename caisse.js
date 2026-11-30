@@ -101,8 +101,12 @@ async function loadCaisse(force) {
   if (!same) CD = null;
   caiLoading = false; renderCaisse();
 }
+let CDAY_LE = "";
 function caiDay() {
   const today = isoOf(NOW());
+  // appli restée ouverte d'un jour à l'autre : on revient sur aujourd'hui
+  if (CDAY_LE && CDAY_LE !== today && rowByIso(today)) CDAY = today;
+  CDAY_LE = today;
   if (!CDAY || !rowByIso(CDAY)) CDAY = rowByIso(today) ? today : (DAYS.length ? (today < DAYS[0].iso ? DAYS[0].iso : DAYS[DAYS.length - 1].iso) : "");
   return CDAY;
 }
@@ -288,7 +292,9 @@ function venHTML(iso, ro) {
     "<div class='li' style='margin-top:8px'><span>Verres en circulation (cumul)</span><b>" + c.circ + "</b></div></div>";
   const rows = CAI.produits.filter(p => va.p[p.id]).map(p => { const x = va.p[p.id];
     return "<tr><td>" + escH(p.nom) + "</td><td>" + (x.cB || "") + "</td><td>" + (x.bB || "") + "</td><td>" + (x.bE || "") + "</td><td>" + eur(x.m) + "</td></tr>"; }).join("");
-  return (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
+  const auj = isoOf(NOW());
+  return (iso !== auj && rowByIso(auj) ? "<div class='note' style='display:flex;justify-content:space-between;align-items:center;gap:10px'><span>Attention : tu saisis sur le <b>" + escH(rowByIso(iso).label) + "</b>, pas aujourd'hui.</span><button class='lnk' data-vauj>Aujourd'hui</button></div>" : "") +
+    (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
     "<div class='vlay'><div class='vmain'>" +
     "<div class='card cai'><div class='sg'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
     "<div class='vgrid'>" + tiles.join("") + "</div></div></div><div class='vside'>" +
@@ -341,6 +347,7 @@ function venPad(o) {
 function venClick(b) {
   const d = b.dataset, iso = CDAY;
   if (d.vl) { VLIEU = d.vl; renderCaisse(); return true; }
+  if (d.vauj !== undefined) { CDAY = isoOf(NOW()); CD = null; renderCaisse(); return true; }
   if (d.vt) {
     const [pid, fmt] = d.vt.split("|"), p = CAI.produits.find(x => x.id === +pid);
     if (!venPrix(p, fmt, VLIEU)) { infoBox("Prix " + (fmt === "C" ? "de la coupe" : "de la bouteille") + " non défini pour « " + escH(p.nom) + " ».<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
@@ -492,8 +499,29 @@ function offStatusHTML() {
   return "<div class='card cai' id='vsync'><div class='ch'><b>Synchronisation</b><small style='color:" + (n ? "var(--warn)" : "var(--acc)") + "'>" +
     (OFF.busy ? "envoi en cours…" : n ? n + " saisie" + (n > 1 ? "s" : "") + " sur l'appareil" + (off ? " · hors ligne" : "") : "tout est envoyé") + "</small></div>" +
     "<div style='font-size:13px;color:var(--mut)'>" + (OFF.ok ? "Dernière synchro : " + hm(new Date(OFF.ok)) + ". " : "") + "Les saisies sont gardées sur cet appareil (avec copie de secours) et envoyées dès que le réseau revient.</div>" +
-    (OFF.rej.length ? "<div class='note' style='margin:8px 0'>" + OFF.rej.length + " saisie(s) refusée(s) : " + OFF.rej.slice(-3).map(r => escH(r.erreur)).join(" · ") + " <button class='lnk' data-offrej>Effacer</button></div>" : "") +
+    (OFF.rej.length ? "<div class='note' style='margin:8px 0'><b>" + OFF.rej.length + " saisie(s) refusée(s)</b>" + OFF.rej.map((r, i) => rejHTML(r, i)).join("") + "<button class='lnk' data-offrej style='margin-top:6px'>Effacer la liste</button></div>" : "") +
     "<div class='li' style='border:0;gap:12px;flex-wrap:wrap'><button class='lnk' data-offsync>Synchroniser</button><button class='lnk' data-offdl>Télécharger une sauvegarde</button><label class='lnk' style='cursor:pointer'>Restaurer<input type='file' accept='.json,application/json' data-offup hidden></label></div></div>";
+}
+// Détail d'une saisie refusée, avec « Reporter au jour de la saisie » et « Renvoyer » (après réouverture de la journée)
+const jm = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
+function rejHTML(r, i) {
+  if (r.k !== "add") return "<div style='margin-top:6px;font-size:14px'>" + (r.k === "del" ? "Annulation" : "Comptage du " + jm(r.iso)) + " — " + escH(r.erreur) + "</div>";
+  const a = r.args, cau = r.fn === "ptg_caution_add", p = cau ? null : ((CAI && CAI.produits) || []).find(x => x.id === a.p_pid);
+  const quoi = cau ? a.p_qte + " caution(s) " + (a.p_sens === "P" ? "prise(s)" : "rendue(s)") + " · " + (a.p_mode === "C" ? "CB" : "espèces")
+    : a.p_qte + " " + (a.p_fmt === "C" ? "coupe(s)" : isArt(p) ? "×" : "btl") + " " + escH(p ? p.nom : "?") + (a.p_fmt === "B" ? (a.p_lieu === "B" ? " · bar" : " · à emporter") : "");
+  const dl = new Date(r.at), jour = isoOf(dl), h = String(dl.getHours()).padStart(2, "0") + ":" + String(dl.getMinutes()).padStart(2, "0");
+  return "<div style='margin-top:8px;font-size:14px;line-height:1.4'>Jour <b>" + jm(a.p_iso) + "</b> · " + quoi + " · " + eur(a.p_qte * (a.p_prix || 0)) +
+    "<br><span style='color:var(--mut)'>saisie le " + jm(jour) + " à " + h + (r.row ? " par " + escH(r.row[7]) : "") + " — " + escH(r.erreur) + "</span><br>" +
+    (jour !== a.p_iso && rowByIso(jour) ? "<button class='lnk' data-rejmv='" + i + "|" + jour + "'>Reporter au " + jm(jour) + "</button> " : "") +
+    "<button class='lnk' data-rejmv='" + i + "|" + a.p_iso + "'>Renvoyer sur le " + jm(a.p_iso) + "</button></div>";
+}
+function rejMove(i, iso) {
+  const r = OFF.rej[i]; if (!r || r.k !== "add") return;
+  const op = JSON.parse(JSON.stringify(r)); delete op.erreur; delete op.le;
+  op.args.p_iso = iso; if (op.row) { op.row[1] = iso; op.row[12] = 1; }
+  OFF.rej.splice(i, 1); OFF.q.push(op); OFF.rejVu = false; offPersist();
+  if (CAI && CAI.evt === op.evt) { offMerge(); offSnap(); }
+  renderCaisse(); offFlush(true);
 }
 function offStatus() { const c = $("vsync"); if (c) c.outerHTML = offStatusHTML(); }
 // Sauvegarde fichier : file d'attente, rejets et copies locales de la caisse
@@ -528,6 +556,7 @@ function offInit() {
   setInterval(() => { if (OFF.q.length) offFlush(); }, 60000);
   const el = $("caisse");
   el.addEventListener("click", e => {
+    const mv = e.target.closest("[data-rejmv]"); if (mv) { const [i, iso] = mv.dataset.rejmv.split("|"); return rejMove(+i, iso); }
     const b = e.target.closest("[data-offsync],[data-offdl],[data-offrej]"); if (!b) return;
     if (b.dataset.offsync !== undefined) { OFF.rejVu = false; offFlush(true).then(() => loadCaisse(true)); }
     if (b.dataset.offdl !== undefined) offBackup();
