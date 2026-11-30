@@ -126,6 +126,10 @@ body.wcai .wrap{max-width:1240px}
 .vgrp{grid-column:span var(--span)}
 .vgrp .vgrid{grid-template-columns:repeat(var(--span),minmax(0,1fr));gap:8px}
 }
+/* toutes les tuiles à la même hauteur, même quand le nom tient sur deux lignes (ex. « Capsules (Séries) ») */
+.vgrp .vt{height:134px;min-height:0;overflow:hidden}.vgrp .vt>*{flex-shrink:0}
+.vgrp .vt b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:520px){.vgrp .vt{height:116px}}
 .vt .vs{font-size:11px;color:var(--mut)}
 .stk input::placeholder{color:var(--mut);opacity:.8}
 .stkd{display:block;font-size:11px;color:var(--mut);text-align:center;margin-top:2px}
