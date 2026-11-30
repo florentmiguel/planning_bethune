@@ -20,8 +20,8 @@ const artById = id => isArt(((CAI && CAI.produits) || []).find(p => p.id === id)
 function venAgg(iso) {
   const r = { m: 0, mB: 0, mE: 0, n: 0, p: {}, cau: { P: 0, R: 0, E: 0, C: 0, nP: 0, nR: 0, circ: 0 } };
   for (const v of (CAI && CAI.ventes) || []) {
-    if (isCau(v)) { // cautions : solde par mode de paiement, et verres en circulation cumulés jusqu'à ce jour
-      if (v[1] <= iso) r.cau.circ += v[3] === "P" ? v[5] : -v[5];
+    if (isCau(v)) { // cautions : solde par mode de paiement, et verres en circulation du jour (remis à zéro chaque jour)
+      if (v[1] === iso) r.cau.circ += v[3] === "P" ? v[5] : -v[5];
       if (v[1] !== iso) continue;
       const m = v[5] * v[6], sg = v[3] === "P" ? 1 : -1;
       r.cau[v[3]] += m; r.cau["n" + v[3]] += v[5]; r.cau[v[10] === "C" ? "C" : "E"] += sg * m;
@@ -227,7 +227,7 @@ function caiExport() {
   const rk = [[{ v: "Compteur de ventes — " + PER().libelle, s: "title" }], [], ["Date", "Cuvée / article", "Coupes (bar)", "Bar (btl ou unités)", "À emporter (btl ou unités)", "Équivalent btl", "Montant"].map(H)];
   const totK = { cB: 0, bB: 0, bE: 0, eq: 0, m: 0 };
   const rq = [[{ v: "Cautions verres — " + PER().libelle + (CAI.caution ? " (" + eur(CAI.caution) + " par verre)" : ""), s: "title" }], [],
-    ["Date", "Cautions prises", "Cautions rendues", "Verres non rendus (esp.)", "Verres non rendus (CB)", "Verres non rendus (total, dans le CA)", "Verres non revenus (cumul)"].map(H)];
+    ["Date", "Cautions prises", "Cautions rendues", "Verres non rendus (esp.)", "Verres non rendus (CB)", "Verres non rendus (total, dans le CA)", "Verres non revenus (jour)"].map(H)];
   const totQ = { nP: 0, nR: 0, E: 0, C: 0 };
   const rv = [[{ v: "Bouteilles vendues d'après le stock — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom + (isArt(p) ? " (unités)" : "")), ["Total btl (cuvées)"]).map(H)];
   const rs = [[{ v: "Stock restant compté — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom), ["Valeur (prix à emporter)"]).map(H)];
@@ -295,7 +295,7 @@ function venHTML(iso, ro) {
   const cauCard = "<div class='card cai'><div class='ch'><b>Caution verres</b><small style='color:var(--mut)'>" + (cpr ? eur(cpr) + " par verre" : "montant à définir") + "</small></div>" +
     "<div class='vgrid' style='margin-top:4px'>" + [["P", "Caution prise", c.nP], ["R", "Caution rendue", c.nR]].map(([k, t, n]) =>
       "<button class='vt' data-vc='" + k + "'" + dis + (cpr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") + "<b>" + t + "</b><small>espèces ou CB</small><span class='vp'>" + (k === "R" ? "−" : "+") + (cpr ? eur(cpr) : "?") + "</span></button>").join("") + "</div>" +
-    "<div class='li' style='margin-top:8px'><span>Verres en circulation (cumul)</span><b>" + c.circ + "</b></div></div>";
+    "<div class='li' style='margin-top:8px'><span>Verres en circulation</span><b>" + c.circ + "</b></div></div>";
   const rows = CAI.produits.filter(p => va.p[p.id]).map(p => { const x = va.p[p.id];
     return "<tr><td>" + escH(p.nom) + "</td><td>" + (x.cB || "") + "</td><td>" + (x.bB || "") + "</td><td>" + (x.bE || "") + "</td><td>" + eur(x.m) + "</td></tr>"; }).join("");
   const auj = isoOf(NOW());
