@@ -279,8 +279,8 @@ function caiExport() {
   rv.push([{ v: "TOTAL", s: "tot" }].concat(P2.map(p => ({ v: totV[p.id] || 0, s: "totInt" })), [{ v: totB.b, s: "totInt" }]));
   const sheets = ([
     { name: "Caisse", widths: [28, 11, 16, 12, 12, 15, 12, 12, 16, 13, 13, 13, 14, 18], rows: rc },
-    { name: "Espèces", widths: [28, 16, 14, 14, 14, 16, 14, 18, 14, 14], rows: [[{ v: "Suivi des espèces — " + PER().libelle, s: "title" }], [], ["Date", "Fond validé par", "Fond", "Espèces soir", "Frais caisse", "Recette espèces", "Retrait", "Remis à", "Fond laissé", "Écart fond"].map(H)].concat(
-      suiviLignes().map(l => [T(l.label), T(l.fondV ? l.fondV.par : "non validé"), { v: l.fond / 100, s: "eur" }, N(l.esp), { v: l.sorties / 100, s: "eur" }, N(l.recette), N(l.retrait), T(l.a), N(l.laisse), l.ecart == null ? T("") : { v: l.ecart / 100, s: "eur" }])) },
+    { name: "Espèces", widths: [28, 16, 14, 14, 14, 16, 14, 18, 14, 14].concat(BILLETS.map(() => 13)), rows: [[{ v: "Suivi des espèces — " + PER().libelle, s: "title" }], [], ["Date", "Fond validé par", "Fond", "Espèces soir", "Frais caisse", "Recette espèces", "Retrait", "Remis à", "Fond laissé", "Écart fond"].concat(BILLETS.map(v => "Retrait " + valLbl(v) + " (nb)")).map(H)].concat(
+      suiviLignes().map(l => [T(l.label), T(l.fondV ? l.fondV.par : "non validé"), { v: l.fond / 100, s: "eur" }, N(l.esp), { v: l.sorties / 100, s: "eur" }, N(l.recette), N(l.retrait), T(l.a), N(l.laisse), l.ecart == null ? T("") : { v: l.ecart / 100, s: "eur" }].concat(BILLETS.map(v => { const d = jourData(l.iso) || {}, r = (+(d.billets || {})[v] || 0) - (+((d.remise || {}).billets || {})[v] || 0); return l.esp == null ? T("") : { v: r, s: "int" }; })))) },
     { name: "Frais", widths: [28, 30, 14, 22, 18, 14], rows: [[{ v: "Notes de frais — " + PER().libelle, s: "title" }], [], ["Date", "Motif", "Montant", "Type", "Qui", "N° ticket"].map(H)].concat(
       DAYS.flatMap(x => ((jourData(x.iso) || {}).frais || []).map(f => [T(x.label), T(f.motif || ""), { v: f.m / 100, s: "eur" }, T(f.k === "caisse" ? "Payé avec la caisse" : f.k === "avance" ? (avances().some(a => a.id === f.id && a.rembIso) ? "Avance remboursée" : "Avance à rembourser") : "Remboursement d'avance"), T(f.par || ""), T(f.ticket || "")]))) },
     { name: "Compteur", widths: [28, 20, 13, 18, 24, 14, 13], rows: rk },
@@ -645,7 +645,11 @@ function espHTML(iso, d, ro, C) {
   const remise = "<div class='card cai'><div class='ch'><b>3 · Remise du soir</b></div>" +
     "<div style='font-size:13px;color:var(--mut);margin-bottom:6px'>D'après le comptage du soir. Toutes les pièces et rouleaux restent dans le fond ; indique les billets que tu laisses.</div>" +
     "<div class='li'><span>Espèces comptées</span><b data-tot='resp'></b></div><div class='li'><span>Pièces + rouleaux (restent en caisse)</span><b data-tot='rpie'></b></div>" +
-    grp3("remise.", true) +
+    // ventilation : billets comptés le soir − billets laissés = billets retirés
+    "<table class='cnt rtab'><tr><th style='text-align:left'>Billet</th><th>Comptés</th><th>Laissés</th><th>Retirés</th><th>Montant retiré</th></tr>" +
+    BILLETS.map(v => { const n = +(d.remise.billets[v] || 0);
+      return "<tr><td>" + valLbl(v) + "</td><td>" + (+d.billets[v] || 0) + "</td><td class='stp'><button data-st='remise.billets|" + v + "|-1'" + dis + ">−</button><input inputmode='numeric' data-cnt='remise.billets|" + v + "' value='" + (n || "") + "' placeholder='0'" + dis + "><button data-st='remise.billets|" + v + "|1'" + dis + ">+</button></td><td data-rret='" + v + "'></td><td data-rmt='" + v + "'></td></tr>"; }).join("") +
+    "<tr class='sst'><td>Billets</td><td data-tot='rbc'></td><td data-tot='rbl'></td><td data-tot='rbr'></td><td data-tot='rbm'></td></tr></table>" +
     "<div class='li big2'><span>Fond laissé pour demain</span><b data-tot='rlaisse'></b></div>" +
     "<div class='li big2'><span>Retrait</span><b data-tot='rretrait'></b></div>" +
     "<div class='li'><span>Remis à</span><input data-remise-a value='" + escH(d.remise.a || "") + "' placeholder='Anne-Claire, banque…'" + dis + " style='max-width:200px'></div>" +
@@ -659,6 +663,11 @@ function espTotals() {
   const ft = fondTotal(d.fondD); set("[data-tot='fondD']", eur(ft));
   const fe = el.querySelector("[data-tot='fecart']"); if (fe) { const e = lv ? ft - lv.total : null; fe.textContent = e == null ? "—" : (e > 0 ? "+" : "") + eur(e); fe.style.color = e ? "var(--warn)" : ""; }
   set("[data-tot='frais']", eur((d.frais || []).reduce((t, f) => t + (f.m || 0), 0)));
+  let nc = 0, nl = 0, nr = 0, mr = 0;
+  for (const v of BILLETS) { const c = +d.billets[v] || 0, l = +d.remise.billets[v] || 0, r = c - l; nc += c; nl += l; nr += r; mr += r * v;
+    const a = el.querySelector("[data-rret='" + v + "']"); if (a) { a.textContent = r; a.style.color = r < 0 ? "var(--warn)" : ""; a.style.fontWeight = r > 0 ? "700" : ""; }
+    set("[data-rmt='" + v + "']", eur(r * v)); }
+  set("[data-tot='rbc']", nc); set("[data-tot='rbl']", nl); set("[data-tot='rbr']", nr); set("[data-tot='rbm']", eur(mr));
   set("[data-tot='resp']", eur(k.esp)); set("[data-tot='rpie']", eur(k.pie + k.rou)); set("[data-tot='rlaisse']", eur(k.laisse)); set("[data-tot='rretrait']", eur(k.retrait));
   // billets laissés > billets comptés ?
   const trop = BILLETS.filter(v => (+d.remise.billets[v] || 0) > (+d.billets[v] || 0)), w = $("rwarn");
