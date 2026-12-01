@@ -130,6 +130,8 @@ body.wcai .wrap{max-width:1240px}
 .vgrp .vt{height:134px;min-height:0;overflow:hidden}.vgrp .vt>*{flex-shrink:0}
 .vgrp .vt b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:520px){.vgrp .vt{height:116px}}
+#esuivi{column-span:all}#esuivi td,#esuivi th{white-space:nowrap}
+.frf{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}.frf input,.frf select{font:inherit;font-size:15px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}.frf .lnk{grid-column:1/-1}
 .vt .vs{font-size:11px;color:var(--mut)}
 .stk input::placeholder{color:var(--mut);opacity:.8}
 .stkd{display:block;font-size:11px;color:var(--mut);text-align:center;margin-top:2px}
@@ -849,7 +851,7 @@ function rgpdFirst() {
 }
 setInterval(() => { if (view === "pointer") renderPointer(); }, 15000);
 
-caiInit(); offInit();
+caiInit(); offInit(); espInit();
 // Appli disponible sans réseau (cache des fichiers par le service worker)
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 // ---------- Démarrage ----------

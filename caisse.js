@@ -5,6 +5,13 @@ const PIECES = [200, 100, 50, 20, 10];
 const eur = c => (Math.round(c || 0) / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const parseEur = t => { const v = parseFloat(String(t || "").replace(/\s/g, "").replace(",", ".")); return isNaN(v) ? 0 : Math.round(v * 100); };
 const eurIn = c => c ? (c / 100).toFixed(2).replace(".", ",") : "";
+// Rouleaux de pièces : clé = valeur du rouleau en centimes (2 € × 25 = 50 €, 1 € × 25 = 25 €, 0,50 € × 40 = 20 €)
+const ROULEAUX = [{ v: 5000, p: 200, n: 25 }, { v: 2500, p: 100, n: 25 }, { v: 2000, p: 50, n: 40 }];
+const rouLbl = v => { const r = ROULEAUX.find(x => x.v === +v); return r ? "Rouleau " + valLbl(r.p) + " (" + r.n + ")" : valLbl(v); };
+// Groupe de comptage par chemin ("billets", "fondD.pieces", "remise.billets"…)
+const G = (d, g) => g.split(".").reduce((o, k) => (o[k] = o[k] || {}), d);
+const somme = (o, vals) => vals.reduce((s, v) => s + v * (+(o || {})[v] || 0), 0);
+const ROUV = ROULEAUX.map(r => r.v);
 const valLbl = c => c >= 100 ? (c / 100) + " €" : (c / 100).toFixed(2).replace(".", ",") + " €";
 
 let CAI = null, CDAY = "", CD = null, caiTimer = null, caiLoading = false;
@@ -39,9 +46,13 @@ const fmtEq = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
 
 // Calculs d'une journée
 function caiCalc(d, produits, iso) {
-  const bil = BILLETS.reduce((s, v) => s + v * (+(d.billets || {})[v] || 0), 0), pie = PIECES.reduce((s, v) => s + v * (+(d.pieces || {})[v] || 0), 0), esp = bil + pie;
+  const bil = somme(d.billets, BILLETS), pie = somme(d.pieces, PIECES), rou = somme(d.rouleaux, ROUV), esp = bil + pie + rou;
   const cb = (d.cb || []).reduce((s, v) => s + v, 0), ch = (d.cheques || []).reduce((s, v) => s + v, 0);
-  const nettes = esp - (d.fond || 0), cau = venAgg(iso).cau, ca = nettes + cb + ch; // les cautions non rendues = verres vendus : comptées dans le CA
+  // frais payés avec la caisse (et remboursements d'avances) : sorties d'espèces, rajoutées pour retrouver le CA
+  const sorties = (d.frais || []).filter(f => f.k === "caisse" || f.k === "remb").reduce((s, f) => s + (f.m || 0), 0);
+  const nettes = esp - (d.fond || 0), cau = venAgg(iso).cau, ca = nettes + sorties + cb + ch; // les cautions non rendues = verres vendus : comptées dans le CA
+  // remise du soir : fond laissé = toutes les pièces et rouleaux + billets laissés ; retrait = le reste
+  const laisse = pie + rou + somme((d.remise || {}).billets, BILLETS), retrait = esp - laisse;
   let btl = 0, valStock = 0; const lignes = stockJour(iso);
   for (const p of produits) {
     const l = lignes[p.id]; if (!l) continue;
@@ -52,7 +63,7 @@ function caiCalc(d, produits, iso) {
   const va = venAgg(iso);
   btl = Math.round(btl * 10) / 10;
   const caVen = va.m + va.cau.E + va.cau.C;
-  return { bil, pie, esp, cb, ch, nettes, cau, ca, btl, valStock, lignes, caVen, nVen: va.n + va.cau.nP + va.cau.nR, ecartVen: ca - caVen };
+  return { bil, pie, rou, sorties, laisse, retrait, esp, cb, ch, nettes, cau, ca, btl, valStock, lignes, caVen, nVen: va.n + va.cau.nP + va.cau.nR, ecartVen: ca - caVen };
 }
 // Stock en temps réel, jour après jour depuis le début de l'événement :
 //   début = saisi (comptage du matin) sinon restant de la veille ;
@@ -113,7 +124,10 @@ function caiDay() {
 function caiData() {
   if (CD && CD.iso === CDAY) return CD;
   const j = CAI.jours[CDAY], d = JSON.parse(JSON.stringify((j && j.data) || {}));
-  d.billets = d.billets || {}; d.pieces = d.pieces || {}; d.cb = d.cb || []; d.cheques = d.cheques || []; d.stock = d.stock || {};
+  d.billets = d.billets || {}; d.pieces = d.pieces || {}; d.rouleaux = d.rouleaux || {}; d.cb = d.cb || []; d.cheques = d.cheques || []; d.stock = d.stock || {};
+  d.frais = d.frais || []; d.remise = d.remise || { billets: {}, a: "" }; d.remise.billets = d.remise.billets || {};
+  // fond du matin : prérempli avec ce qui a été laissé la veille (pièces, rouleaux, billets laissés)
+  if (!d.fondD) { const lv = laisseVeille(CDAY); d.fondD = lv ? JSON.parse(JSON.stringify(lv.detail)) : { billets: {}, pieces: {}, rouleaux: {} }; }
   for (const p of CAI.produits) {
     const st = d.stock[p.id] = d.stock[p.id] || {};
   }
@@ -126,9 +140,9 @@ function renderCaisse() {
   const ae = document.activeElement;
   if (el.contains(ae) && ae.tagName === "INPUT" && !ae.dataset.new && CD && CD.iso === CDAY) return caiTotals();
   const iso = caiDay(), C = caiData(), d = C.d, ro = C.cloture, dis = ro ? " disabled" : "";
-  const seg = "<div class='sg' style='margin-top:10px'><button data-cm='compteur' class='" + (CMODE === "compteur" ? "on" : "") + "'>Compteur de ventes</button><button data-cm='comptage' class='" + (CMODE === "comptage" ? "on" : "") + "'>Comptage du soir</button></div>";
+  const seg = "<div class='sg' style='margin-top:10px'><button data-cm='compteur' class='" + (CMODE === "compteur" ? "on" : "") + "'>Compteur de ventes</button><button data-cm='comptage' class='" + (CMODE === "comptage" ? "on" : "") + "'>Comptage du soir</button><button data-cm='especes' class='" + (CMODE === "especes" ? "on" : "") + "'>Espèces</button></div>";
   const opts = DAYS.map(x => '<option value="' + x.iso + '"' + (x.iso === iso ? " selected" : "") + ">" + short(x.label) + (CAI.jours[x.iso] && CAI.jours[x.iso].cloture ? " ✓" : CAI.jours[x.iso] ? " •" : "") + "</option>").join("");
-  const step = (grp, v) => { const n = +(d[grp][v] || 0); return "<tr><td>" + valLbl(v) + "</td><td class='stp'><button data-st='" + grp + "|" + v + "|-1'" + dis + ">−</button><input inputmode='numeric' data-cnt='" + grp + "|" + v + "' value='" + (n || "") + "' placeholder='0'" + dis + "><button data-st='" + grp + "|" + v + "|1'" + dis + ">+</button></td><td data-sub='" + grp + "|" + v + "'>" + eur(n * v) + "</td></tr>"; };
+  const step = (grp, v) => { const n = +(G(d, grp)[v] || 0); return "<tr><td>" + (/rouleaux/.test(grp) ? rouLbl(v) : valLbl(v)) + "</td><td class='stp'><button data-st='" + grp + "|" + v + "|-1'" + dis + ">−</button><input inputmode='numeric' data-cnt='" + grp + "|" + v + "' value='" + (n || "") + "' placeholder='0'" + dis + "><button data-st='" + grp + "|" + v + "|1'" + dis + ">+</button></td><td data-sub='" + grp + "|" + v + "'>" + eur(n * v) + "</td></tr>"; };
   const liste = (k, titre, item) => "<div class='card cai'><div class='ch'><b>" + titre + "</b><b data-tot='" + k + "'></b></div>" +
     d[k].map((v, i) => "<div class='li'><span>" + item + " " + (i + 1) + "</span><b>" + eur(v) + "</b>" + (ro ? "" : "<button class='clr' data-rm='" + k + "|" + i + "'>×</button>") + "</div>").join("") +
     (ro ? "" : "<div class='li add'><input inputmode='decimal' placeholder='Montant, ex. 45,50' data-new='" + k + "'><button class='lnk' data-add='" + k + "'>Ajouter</button></div>") + "</div>";
@@ -141,13 +155,18 @@ function renderCaisse() {
     "<div style='font-size:12px;color:var(--mut);margin-top:6px'>Le stock se déduit en temps réel des ventes du compteur (" + COUPES + " coupes = 1 bouteille). <b>En gris</b> : valeur calculée ; tape un chiffre pour la corriger. Début = restant de la veille, ou comptage du matin. Restant = début + réassort − ventes, ou comptage du soir (il devient le début du lendemain). Écart = compté − calculé. Valeur = restant × prix à emporter.</div><div class='li big2' style='margin-top:6px'><span>Valeur du stock restant</span><b data-tot='val'></b></div></div>";
   const head = "<div class='card chead'><select id='cday' style='width:100%;font:inherit;font-size:16px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'>" + opts + "</select>" + seg + "</div>";
   if (CMODE === "compteur") { el.innerHTML = head + venHTML(iso, ro); if (Date.now() - CAI.t > 30000) loadCaisse(true); return; }
+  if (CMODE === "especes") { el.innerHTML = head + espHTML(iso, d, ro, C); espTotals(); return; }
   el.innerHTML = head + "<div class='ccols'>" +
     "<div class='note' id='cnote' style='" + (ro ? "background:var(--acc2);color:var(--acc)" : "") + "'>" + (ro ? "Journée validée par " + escH(C.par || "?") + ". Lecture seule." : C.maj ? "Brouillon enregistré" + (C.par ? " par " + escH(C.par) : "") + " — enregistrement automatique." : "Nouvelle journée — enregistrement automatique à chaque saisie.") + "</div>" +
-    "<div class='card cai'><div class='ch'><b>Fond de caisse</b></div><div class='li'><span>Fond du matin</span><input inputmode='decimal' data-fond value='" + eurIn(d.fond) + "' placeholder='0,00'" + dis + " style='max-width:120px;text-align:right'></div></div>" +
+    "<div class='card cai'><div class='ch'><b>Fond de caisse</b></div>" + (d.fondV
+      ? "<div class='li'><span>Fond du matin <small style='color:var(--mut)'>validé par " + escH(d.fondV.par) + " à " + hm(new Date(d.fondV.le)) + " (onglet Espèces)</small></span><b>" + eur(d.fond || 0) + "</b></div>"
+      : "<div class='li'><span>Fond du matin <small style='color:var(--mut)'>(à valider dans l'onglet Espèces)</small></span><input inputmode='decimal' data-fond value='" + eurIn(d.fond) + "' placeholder='0,00'" + dis + " style='max-width:120px;text-align:right'></div>") + "</div>" +
     "<div class='card cai'><div class='ch'><b>Espèces comptées</b><b data-tot='esp'></b></div><table class='cnt'><tr><th colspan='3' style='text-align:left'>Billets</th></tr>" + BILLETS.map(v => step("billets", v)).join("") +
     "<tr class='sst'><td colspan='2'>Sous-total billets</td><td data-tot='sbillets'></td></tr>" +
     "<tr><th colspan='3' style='text-align:left'>Pièces</th></tr>" + PIECES.map(v => step("pieces", v)).join("") +
-    "<tr class='sst'><td colspan='2'>Sous-total pièces</td><td data-tot='spieces'></td></tr></table></div>" +
+    "<tr class='sst'><td colspan='2'>Sous-total pièces</td><td data-tot='spieces'></td></tr>" +
+    "<tr><th colspan='3' style='text-align:left'>Rouleaux</th></tr>" + ROUV.map(v => step("rouleaux", v)).join("") +
+    "<tr class='sst'><td colspan='2'>Sous-total rouleaux</td><td data-tot='srouleaux'></td></tr></table></div>" +
     liste("cb", "Cartes bancaires", "CB") + liste("cheques", "Chèques", "Chèque") + stock +
     "<div class='card cai' id='crecap'></div>" + offStatusHTML() +
     (ro ? (role() === "admin" ? "<button class='big' id='creopen' style='background:var(--warn)'>Rouvrir la journée</button>" : "")
@@ -156,17 +175,18 @@ function renderCaisse() {
   caiTotals();
 }
 function caiTotals() {
-  if (!CD) return; const d = CD.d, k = caiCalc(d, CAI.produits, CD.iso), el = $("caisse");
+  if (!CD) return; if (CMODE === "especes") return espTotals(); const d = CD.d, k = caiCalc(d, CAI.produits, CD.iso), el = $("caisse");
   const set = (sel, t) => { const n = el.querySelector(sel); if (n) n.textContent = t; };
   set("[data-tot='esp']", eur(k.esp)); set("[data-tot='cb']", eur(k.cb)); set("[data-tot='cheques']", eur(k.ch)); set("[data-tot='btl']", fmtEq(k.btl) + " btl vendues"); set("[data-tot='val']", eur(k.valStock));
   for (const g of ["billets", "pieces"]) for (const v of (g === "billets" ? BILLETS : PIECES)) set("[data-sub='" + g + "|" + v + "']", eur(v * (+d[g][v] || 0)));
   for (const g of ["billets", "pieces"]) set("[data-tot='s" + g + "']", eur((g === "billets" ? BILLETS : PIECES).reduce((t, v) => t + v * (+d[g][v] || 0), 0)));
+  for (const v of ROUV) set("[data-sub='rouleaux|" + v + "']", eur(v * (+d.rouleaux[v] || 0))); set("[data-tot='srouleaux']", eur(k.rou));
   for (const p of CAI.produits) { const l = k.lignes[p.id]; set("[data-v='" + p.id + "']", fmtEq(l.vendu)); set("[data-m='" + p.id + "']", eur(l.val));
     const ir = el.querySelector("[data-stk='" + p.id + "|restant']"); if (ir) ir.placeholder = fmtEq(l.theo);
     const idb = el.querySelector("[data-stk='" + p.id + "|debut']"); if (idb) idb.placeholder = fmtEq(l.debut);
     const c = el.querySelector("[data-c='" + p.id + "']"); if (c) { c.textContent = l.ecart == null ? "—" : (l.ecart > 0 ? "+" : "") + fmtEq(l.ecart); c.style.color = l.ecart != null && Math.abs(l.ecart) >= 0.5 ? "var(--warn)" : ""; } }
   const r = $("crecap"); if (r) r.innerHTML = "<div class='ch'><b>Récapitulatif</b></div>" +
-    [["Espèces comptées", eur(k.esp)], ["− Fond de caisse", eur(d.fond || 0)], ["= Espèces du jour", eur(k.nettes)], ["+ Cartes bancaires", eur(k.cb)], ["+ Chèques", eur(k.ch)]]
+    [["Espèces comptées", eur(k.esp)], ["− Fond de caisse", eur(d.fond || 0)], ["= Espèces du jour", eur(k.nettes)]].concat(k.sorties ? [["+ Frais payés avec la caisse", eur(k.sorties)]] : [], [["+ Cartes bancaires", eur(k.cb)], ["+ Chèques", eur(k.ch)]])
       .map(([a, b]) => "<div class='li'><span>" + a + "</span><b>" + b + "</b></div>").join("") +
     "<div class='li big2'><span>CA caisse</span><b>" + eur(k.ca) + "</b></div>" +
     (k.cau.nP || k.cau.nR ? "<div class='li' style='color:var(--mut)'><span>dont verres non rendus (cautions prises − rendues : espèces " + eur(k.cau.E) + ", CB " + eur(k.cau.C) + ")</span><b>" + eur(k.cau.E + k.cau.C) + "</b></div>" : "") +
@@ -194,7 +214,7 @@ function caiInit() {
     const t = e.target;
     if (t.dataset.tarif) return;
     if (!CD || CD.cloture) return; const d = CD.d;
-    if (t.dataset.cnt) { const [g, v] = t.dataset.cnt.split("|"); d[g][v] = Math.max(0, parseInt(t.value) || 0); }
+    if (t.dataset.cnt) { const [g, v] = t.dataset.cnt.split("|"); G(d, g)[v] = Math.max(0, parseInt(t.value) || 0); }
     else if (t.dataset.stk) { const [pid, f] = t.dataset.stk.split("|"), v = parseFloat(String(t.value).replace(",", ".")); d.stock[pid][f] = t.value.trim() === "" ? "" : Math.max(0, r1(isNaN(v) ? 0 : v)); }
     else if (t.hasAttribute("data-fond")) d.fond = parseEur(t.value);
     else return;
@@ -208,7 +228,7 @@ function caiInit() {
     if (b.dataset.cm) { CMODE = b.dataset.cm; ls.set("ptg-cmode", CMODE); return renderCaisse(); }
     if (venClick(b)) return;
     if (!CD) return; const d = CD.d;
-    if (b.dataset.st) { const [g, v, s] = b.dataset.st.split("|"); d[g][v] = Math.max(0, (+d[g][v] || 0) + (+s)); const i = el.querySelector("[data-cnt='" + g + "|" + v + "']"); i.value = d[g][v] || ""; caiTotals(); caiSave(); }
+    if (b.dataset.st) { const [g, v, s] = b.dataset.st.split("|"), o = G(d, g); o[v] = Math.max(0, (+o[v] || 0) + (+s)); const i = el.querySelector("[data-cnt='" + g + "|" + v + "']"); i.value = o[v] || ""; caiTotals(); caiSave(); }
     else if (b.dataset.add) { const k = b.dataset.add, i = el.querySelector("[data-new='" + k + "']"), v = parseEur(i.value); if (!v) { i.focus(); return; } d[k].push(v); i.value = ""; caiSave(); renderCaisse(); }
     else if (b.dataset.rm) { const [k, i] = b.dataset.rm.split("|"); confirmBox("Retirer ce montant (" + eur(d[k][i]) + ") ?", () => { d[k].splice(+i, 1); caiSave(); renderCaisse(); }); }
     else if (b.id === "cvalid") { const k = caiCalc(d, CAI.produits, CD.iso); confirmBox("Valider la journée du <b>" + rowByIso(CD.iso).label + "</b> ?<br><span style='font-size:15px'>CA caisse " + eur(k.ca) + (k.nVen ? " · écart " + (k.ecartVen > 0 ? "+" : "") + eur(k.ecartVen) + " / compteur" : "") + "</span><br><span style='font-size:14px;color:var(--mut)'>Les ventes du compteur seront aussi verrouillées.</span><br><span style='font-size:14px;color:var(--mut)'>Elle ne sera plus modifiable, sauf par l'administrateur.</span>", () => caiSave(true), "Valider"); }
@@ -221,7 +241,7 @@ function caiInit() {
 function caiExport() {
   const P2 = CAI.produits, jours = Object.keys(CAI.jours).sort();
   if (!jours.length && !(CAI.ventes || []).length) return infoBox("Aucune journée saisie pour cet événement.");
-  const H = t => ({ v: t, s: "hdr" }), T = t => ({ v: t, s: "txt" });
+  const H = t => ({ v: t, s: "hdr" }), T = t => ({ v: t, s: "txt" }), N = c => c == null ? T("") : { v: c / 100, s: "eur" };
   const rc = [[{ v: "Journal de caisse — " + PER().libelle, s: "title" }], [],
     ["Date", "Fond", "Espèces comptées", "dont billets", "dont pièces", "Espèces du jour", "CB", "Chèques", "dont verres non rendus (esp.)", "dont verres non rendus (CB)", "CA caisse", "CA compteur", "Écart / compteur", "Validée"].map(H)];
   const rk = [[{ v: "Compteur de ventes — " + PER().libelle, s: "title" }], [], ["Date", "Cuvée / article", "Coupes (bar)", "Bar (btl ou unités)", "À emporter (btl ou unités)", "Équivalent btl", "Montant"].map(H)];
@@ -259,6 +279,10 @@ function caiExport() {
   rv.push([{ v: "TOTAL", s: "tot" }].concat(P2.map(p => ({ v: totV[p.id] || 0, s: "totInt" })), [{ v: totB.b, s: "totInt" }]));
   const sheets = ([
     { name: "Caisse", widths: [28, 11, 16, 12, 12, 15, 12, 12, 16, 13, 13, 13, 14, 18], rows: rc },
+    { name: "Espèces", widths: [28, 16, 14, 14, 14, 16, 14, 18, 14, 14], rows: [[{ v: "Suivi des espèces — " + PER().libelle, s: "title" }], [], ["Date", "Fond validé par", "Fond", "Espèces soir", "Frais caisse", "Recette espèces", "Retrait", "Remis à", "Fond laissé", "Écart fond"].map(H)].concat(
+      suiviLignes().map(l => [T(l.label), T(l.fondV ? l.fondV.par : "non validé"), { v: l.fond / 100, s: "eur" }, N(l.esp), { v: l.sorties / 100, s: "eur" }, N(l.recette), N(l.retrait), T(l.a), N(l.laisse), l.ecart == null ? T("") : { v: l.ecart / 100, s: "eur" }])) },
+    { name: "Frais", widths: [28, 30, 14, 22, 18, 14], rows: [[{ v: "Notes de frais — " + PER().libelle, s: "title" }], [], ["Date", "Motif", "Montant", "Type", "Qui", "N° ticket"].map(H)].concat(
+      DAYS.flatMap(x => ((jourData(x.iso) || {}).frais || []).map(f => [T(x.label), T(f.motif || ""), { v: f.m / 100, s: "eur" }, T(f.k === "caisse" ? "Payé avec la caisse" : f.k === "avance" ? (avances().some(a => a.id === f.id && a.rembIso) ? "Avance remboursée" : "Avance à rembourser") : "Remboursement d'avance"), T(f.par || ""), T(f.ticket || "")]))) },
     { name: "Compteur", widths: [28, 20, 13, 18, 24, 14, 13], rows: rk },
     { name: "Cautions", widths: [28, 15, 16, 22, 22, 30, 24], rows: rq.concat([[{ v: "TOTAL", s: "tot" }, { v: totQ.nP, s: "totInt" }, { v: totQ.nR, s: "totInt" }, { v: totQ.E / 100, s: "totEur" }, { v: totQ.C / 100, s: "totEur" }, { v: (totQ.E + totQ.C) / 100, s: "totEur" }, { v: totQ.nP - totQ.nR, s: "totInt" }]]) },
     { name: "Vendu (stock)", widths: [28].concat(P2.map(() => 14), [11]), rows: rv },
@@ -569,4 +593,125 @@ function offInit() {
     if (b.dataset.offrej !== undefined) confirmBox("Effacer la liste des saisies refusées ?<br><span style='font-size:15px;color:var(--mut)'>Pense à télécharger une sauvegarde avant si tu veux les garder.</span>", () => { OFF.rej = []; offPersist(); offStatus(); }, "Effacer");
   });
   el.addEventListener("change", e => { if (e.target.dataset && e.target.dataset.offup !== undefined && e.target.files[0]) offRestore(e.target.files[0]); });
+}
+
+
+// ===================== Espèces : fond du matin, notes de frais, remise du soir, suivi =====================
+const jourData = iso => CD && CD.iso === iso ? CD.d : ((CAI.jours[iso] || {}).data || null);
+// Ce qui a été laissé en caisse le soir du dernier jour saisi avant `iso`
+function laisseVeille(iso) {
+  const avant = DAYS.filter(x => x.iso < iso).reverse();
+  for (const x of avant) {
+    const d = jourData(x.iso); if (!d || !(d.pieces || d.billets)) continue;
+    const detail = { billets: JSON.parse(JSON.stringify((d.remise || {}).billets || {})), pieces: JSON.parse(JSON.stringify(d.pieces || {})), rouleaux: JSON.parse(JSON.stringify(d.rouleaux || {})) };
+    return { iso: x.iso, detail, total: somme(detail.billets, BILLETS) + somme(detail.pieces, PIECES) + somme(detail.rouleaux, ROUV) };
+  }
+  return null;
+}
+const fondTotal = f => somme((f || {}).billets, BILLETS) + somme((f || {}).pieces, PIECES) + somme((f || {}).rouleaux, ROUV);
+// Avances (frais payés par quelqu'un) et leur remboursement, sur tout l'événement
+function avances() {
+  const tout = [], remb = {};
+  for (const x of DAYS) { const d = jourData(x.iso); if (!d) continue;
+    for (const f of d.frais || []) { if (f.k === "avance") tout.push(Object.assign({ iso: x.iso }, f)); if (f.k === "remb") remb[f.ref] = x.iso; } }
+  return tout.map(a => Object.assign(a, { rembIso: remb[a.id] || null }));
+}
+function espHTML(iso, d, ro, C) {
+  const dis = ro ? " disabled" : "", lv = laisseVeille(iso), fv = d.fondV, adm = role() === "admin";
+  const step = (grp, v) => { const n = +(G(d, grp)[v] || 0), lock = dis || (grp.startsWith("fondD") && fv ? " disabled" : "");
+    return "<tr><td>" + (/rouleaux/.test(grp) ? rouLbl(v) : valLbl(v)) + "</td><td class='stp'><button data-st='" + grp + "|" + v + "|-1'" + lock + ">−</button><input inputmode='numeric' data-cnt='" + grp + "|" + v + "' value='" + (n || "") + "' placeholder='0'" + lock + "><button data-st='" + grp + "|" + v + "|1'" + lock + ">+</button></td><td data-sub='" + grp + "|" + v + "'></td></tr>"; };
+  const grp3 = (base, sous) => "<table class='cnt'>" +
+    "<tr><th colspan='3' style='text-align:left'>Billets</th></tr>" + BILLETS.map(v => step(base + "billets", v)).join("") +
+    (sous ? "" : "<tr><th colspan='3' style='text-align:left'>Pièces</th></tr>" + PIECES.map(v => step(base + "pieces", v)).join("") +
+    "<tr><th colspan='3' style='text-align:left'>Rouleaux</th></tr>" + ROUV.map(v => step(base + "rouleaux", v)).join("")) + "</table>";
+  // 1. fond du matin
+  const fond = "<div class='card cai'><div class='ch'><b>1 · Fond de caisse du matin</b><b data-tot='fondD'></b></div>" +
+    "<div style='font-size:13px;color:var(--mut);margin-bottom:6px'>" + (lv ? "Prérempli avec ce qui a été laissé le " + escH(rowByIso(lv.iso).label) + " au soir : <b>" + eur(lv.total) + "</b> (toutes les pièces et rouleaux + billets laissés). Recompte et corrige si besoin." : "Premier jour : saisis le fond billet par billet.") + "</div>" +
+    grp3("fondD.") +
+    "<div class='li'><span>Écart avec le fond laissé la veille</span><b data-tot='fecart'></b></div>" +
+    (fv ? "<div class='note' style='background:var(--acc2);color:var(--acc);margin:8px 0 0'>Fond validé par <b>" + escH(fv.par) + "</b> le " + new Date(fv.le).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "." + (ro ? "" : " <button class='lnk' data-fdev>Recompter</button>") + "</div>"
+        : (ro ? "" : "<button class='big' data-fval style='margin-top:10px'>Valider le fond (" + escH(WHO ? WHO.nom : "") + ")</button>")) + "</div>";
+  // 2. notes de frais du jour + avances à rembourser
+  const av = avances().filter(a => !a.rembIso), P = d.frais;
+  const fr = f => f.k === "caisse" ? "payé avec la caisse" : f.k === "avance" ? "avancé par " + escH(f.par || "?") + (avances().find(a => a.id === f.id && a.rembIso) ? " · remboursé" : " · à rembourser") : "remboursement à " + escH(f.par || "?");
+  const frais = "<div class='card cai'><div class='ch'><b>2 · Notes de frais</b><b data-tot='frais'></b></div>" +
+    (P.length ? P.map((f, i) => "<div class='li'><span>" + escH(f.motif || "—") + (f.ticket ? " <small style='color:var(--mut)'>n° " + escH(f.ticket) + "</small>" : "") + "<br><small style='color:var(--mut)'>" + fr(f) + "</small></span><b>" + eur(f.m) + "</b>" + (ro ? "" : "<button class='clr' data-frm='" + i + "'>×</button>") + "</div>").join("") : "<div style='font-size:13px;color:var(--mut)'>Aucune note de frais ce jour.</div>") +
+    (ro ? "" : "<div class='frf'><input data-fr='m' inputmode='decimal' placeholder='Montant'><input data-fr='motif' placeholder='Motif (glaçons, gobelets…)'><input data-fr='ticket' placeholder='N° de ticket'>" +
+      "<select data-fr='k'><option value='caisse'>Payé avec la caisse</option><option value='avance'>Avancé par…</option></select><input data-fr='par' placeholder='Qui a payé' value='" + escH(WHO ? WHO.nom : "") + "'>" +
+      "<button class='lnk' data-fadd>Ajouter</button></div>") +
+    (av.length ? "<div class='ch' style='margin-top:10px'><b style='font-size:14px'>Avances à rembourser</b><b>" + eur(av.reduce((t, a) => t + a.m, 0)) + "</b></div>" +
+      av.map(a => "<div class='li'><span>" + escH(a.motif || "—") + " <small style='color:var(--mut)'>· " + escH(a.par || "?") + " · " + jm(a.iso) + "</small></span><b>" + eur(a.m) + "</b>" + (ro ? "" : "<button class='lnk' data-frb='" + a.id + "'>Rembourser (caisse)</button>") + "</div>").join("") : "") + "</div>";
+  // 3. remise du soir
+  const remise = "<div class='card cai'><div class='ch'><b>3 · Remise du soir</b></div>" +
+    "<div style='font-size:13px;color:var(--mut);margin-bottom:6px'>D'après le comptage du soir. Toutes les pièces et rouleaux restent dans le fond ; indique les billets que tu laisses.</div>" +
+    "<div class='li'><span>Espèces comptées</span><b data-tot='resp'></b></div><div class='li'><span>Pièces + rouleaux (restent en caisse)</span><b data-tot='rpie'></b></div>" +
+    grp3("remise.", true) +
+    "<div class='li big2'><span>Fond laissé pour demain</span><b data-tot='rlaisse'></b></div>" +
+    "<div class='li big2'><span>Retrait</span><b data-tot='rretrait'></b></div>" +
+    "<div class='li'><span>Remis à</span><input data-remise-a value='" + escH(d.remise.a || "") + "' placeholder='Anne-Claire, banque…'" + dis + " style='max-width:200px'></div>" +
+    "<div id='rwarn' class='note' style='display:none;margin:8px 0 0'></div></div>";
+  return "<div class='ccols'>" + fond + frais + remise + "<div class='card cai' id='esuivi'></div>" + offStatusHTML() + "</div>";
+}
+function espTotals() {
+  if (!CD) return; const d = CD.d, el = $("caisse"), k = caiCalc(d, CAI.produits, CD.iso), lv = laisseVeille(CD.iso);
+  const set = (sel, t) => { const n = el.querySelector(sel); if (n) n.textContent = t; };
+  for (const g of ["fondD.billets", "fondD.pieces", "fondD.rouleaux", "remise.billets"]) for (const v of (/billets/.test(g) ? BILLETS : /pieces/.test(g) ? PIECES : ROUV)) set("[data-sub='" + g + "|" + v + "']", eur(v * (+G(d, g)[v] || 0)));
+  const ft = fondTotal(d.fondD); set("[data-tot='fondD']", eur(ft));
+  const fe = el.querySelector("[data-tot='fecart']"); if (fe) { const e = lv ? ft - lv.total : null; fe.textContent = e == null ? "—" : (e > 0 ? "+" : "") + eur(e); fe.style.color = e ? "var(--warn)" : ""; }
+  set("[data-tot='frais']", eur((d.frais || []).reduce((t, f) => t + (f.m || 0), 0)));
+  set("[data-tot='resp']", eur(k.esp)); set("[data-tot='rpie']", eur(k.pie + k.rou)); set("[data-tot='rlaisse']", eur(k.laisse)); set("[data-tot='rretrait']", eur(k.retrait));
+  // billets laissés > billets comptés ?
+  const trop = BILLETS.filter(v => (+d.remise.billets[v] || 0) > (+d.billets[v] || 0)), w = $("rwarn");
+  if (w) { w.style.display = trop.length || k.retrait < 0 ? "" : "none"; w.textContent = trop.length ? "Plus de billets laissés que de billets comptés : " + trop.map(valLbl).join(", ") + "." : k.retrait < 0 ? "Le fond laissé dépasse les espèces comptées." : ""; }
+  const s = $("esuivi"); if (s) s.innerHTML = suiviHTML(CD.iso);
+}
+// Suivi des espèces : une ligne par jour jusqu'au jour affiché
+function suiviLignes(jusqua) {
+  const L = []; let laisseAvant = null;
+  for (const x of DAYS) {
+    if (jusqua && x.iso > jusqua) break;
+    const d = jourData(x.iso); if (!d || !(d.billets || d.pieces || d.fond)) { continue; }
+    const k = caiCalc(d, CAI.produits, x.iso), j = CAI.jours[x.iso] || {};
+    const fv = d.fond || 0, compte = k.esp > 0, recette = compte ? k.esp - fv + k.sorties : null; // soir pas encore compté : pas de recette ni de remise
+    L.push({ iso: x.iso, label: x.label, fond: fv, fondV: d.fondV, esp: compte ? k.esp : null, sorties: k.sorties, recette, retrait: compte ? k.retrait : null, laisse: compte ? k.laisse : null, a: (d.remise || {}).a || "",
+      ecart: laisseAvant == null || !d.fondV ? null : fv - laisseAvant, valide: !!j.cloture });
+    laisseAvant = k.esp ? k.laisse : laisseAvant;
+  }
+  return L;
+}
+function suiviHTML(jusqua) {
+  const L = suiviLignes(jusqua); if (!L.length) return "<div class='ch'><b>4 · Suivi des espèces</b></div><div style='font-size:13px;color:var(--mut)'>Rien à afficher pour l'instant.</div>";
+  const t = L.reduce((a, l) => ({ recette: a.recette + (l.recette || 0), sorties: a.sorties + l.sorties, retrait: a.retrait + (l.retrait || 0), ecart: a.ecart + (l.ecart || 0) }), { recette: 0, sorties: 0, retrait: 0, ecart: 0 });
+  const e = v => v == null ? "—" : eur(v);
+  return "<div class='ch'><b>4 · Suivi des espèces</b><small style='color:var(--mut)'>✓ = journée validée</small></div><div style='overflow-x:auto'><table class='stk'><tr><th></th><th>Fond</th><th>Espèces soir</th><th>Frais caisse</th><th>Recette esp.</th><th>Retrait</th><th>Fond laissé</th><th>Écart fond</th></tr>" +
+    L.map(l => "<tr><td><b>" + jm(l.iso) + "</b>" + (l.valide ? " ✓" : "") + "</td><td>" + e(l.fond) + (l.fondV ? "" : " <small style='color:var(--warn)'>non validé</small>") + "</td><td>" + e(l.esp) + "</td><td>" + (l.sorties ? eur(l.sorties) : "") + "</td><td>" + e(l.recette) + "</td><td>" + e(l.retrait) + (l.a ? "<br><small style='color:var(--mut)'>" + escH(l.a) + "</small>" : "") + "</td><td>" + e(l.laisse) + "</td><td style='color:" + (l.ecart ? "var(--warn)" : "") + "'>" + (l.ecart == null ? "—" : (l.ecart > 0 ? "+" : "") + eur(l.ecart)) + "</td></tr>").join("") +
+    "<tr class='sst'><td>Total</td><td></td><td></td><td>" + eur(t.sorties) + "</td><td>" + eur(t.recette) + "</td><td>" + eur(t.retrait) + "</td><td></td><td>" + (t.ecart > 0 ? "+" : "") + eur(t.ecart) + "</td></tr></table></div>";
+}
+function espInit() {
+  const el = $("caisse");
+  el.addEventListener("click", e => {
+    if (CMODE !== "especes" || !CD || CD.cloture) return;
+    const b = e.target.closest("button"); if (!b) return; const d = CD.d;
+    if (b.dataset.fval !== undefined) {
+      const t = fondTotal(d.fondD), lv = laisseVeille(CD.iso), ec = lv ? t - lv.total : 0;
+      const ok = () => { d.fond = t; d.fondV = { par: WHO ? WHO.nom : "?", le: new Date().toISOString(), total: t }; caiSave(); renderCaisse(); };
+      if (!t) return infoBox("Le fond est vide : saisis les billets, pièces et rouleaux.", true);
+      confirmBox("Valider le fond de caisse ?<br><b>" + eur(t) + "</b>" + (lv ? "<br><span style='font-size:15px;color:" + (ec ? "var(--warn)" : "var(--mut)") + "'>Laissé la veille : " + eur(lv.total) + " · écart " + (ec > 0 ? "+" : "") + eur(ec) + "</span>" : "") + "<br><span style='font-size:15px;color:var(--mut)'>Validé au nom de " + escH(WHO ? WHO.nom : "") + ".</span>", ok, "Valider");
+    }
+    if (b.dataset.fdev !== undefined) confirmBox("Recompter le fond ?<br><span style='font-size:15px;color:var(--mut)'>La validation de " + escH(d.fondV.par) + " sera retirée ; il faudra revalider.</span>", () => { delete d.fondV; caiSave(); renderCaisse(); }, "Recompter");
+    if (b.dataset.fadd !== undefined) {
+      const v = k => { const i = el.querySelector("[data-fr='" + k + "']"); return i ? i.value.trim() : ""; }, m = parseEur(v("m"));
+      if (!m || m <= 0) return infoBox("Indique le montant de la note de frais.", true);
+      if (!v("motif")) return infoBox("Indique le motif de la note de frais.", true);
+      d.frais.push({ id: uuid(), k: v("k") || "caisse", m, motif: v("motif"), ticket: v("ticket"), par: v("par") || (WHO ? WHO.nom : ""), saisi: WHO ? WHO.nom : "", le: new Date().toISOString() });
+      caiSave(); renderCaisse();
+    }
+    if (b.dataset.frm !== undefined) { const f = d.frais[+b.dataset.frm];
+      if (f && f.k === "avance" && avances().some(a => a.id === f.id && a.rembIso)) return infoBox("Cette avance a déjà été remboursée : annule d'abord le remboursement.", true);
+      confirmBox("Supprimer cette note de frais ?<br><b>" + escH(f.motif) + " · " + eur(f.m) + "</b>", () => { d.frais.splice(+b.dataset.frm, 1); caiSave(); renderCaisse(); }, "Supprimer"); }
+    if (b.dataset.frb) { const a = avances().find(x => x.id === b.dataset.frb); if (!a) return;
+      confirmBox("Rembourser " + escH(a.par) + " avec les espèces de la caisse ?<br><b>" + escH(a.motif) + " · " + eur(a.m) + "</b><br><span style='font-size:15px;color:var(--mut)'>Le remboursement sort de la caisse aujourd'hui.</span>", () => {
+        d.frais.push({ id: uuid(), k: "remb", m: a.m, motif: "Remboursement : " + a.motif, par: a.par, ref: a.id, refIso: a.iso, saisi: WHO ? WHO.nom : "", le: new Date().toISOString() }); caiSave(); renderCaisse(); }, "Rembourser"); }
+  });
+  el.addEventListener("input", e => { if (CMODE === "especes" && CD && e.target.dataset && e.target.hasAttribute("data-remise-a")) { CD.d.remise.a = e.target.value; caiSave(); } });
 }

@@ -41,6 +41,11 @@ function aideHTML(role) {
     sec("Caution des verres (onglet Caisse → Compteur)",
       "<p>Touche <b>Caution prise</b> quand un client laisse une caution, <b>Caution rendue</b> quand il rapporte le verre. Choisis <b>Espèces</b> ou <b>CB</b>, tape le nombre de verres, puis Valider.</p>" +
       "<p>Une caution non rendue est un verre vendu : elle compte dans le chiffre d'affaires, au compteur comme dans le comptage du soir. Chaque jour, le CA inclut les cautions prises − rendues du jour (une caution rendue le lendemain vient en déduction ce jour-là). « Verres en circulation » = cautions prises − rendues du jour ; ce compteur repart de zéro chaque jour (le stock, lui, continue d'un jour à l'autre).</p>") +
+    sec("Espèces : fond, frais, remise (onglet Caisse → Espèces)",
+      "<p><b>Le matin</b> : le fond est prérempli avec ce qui a été laissé la veille au soir (toutes les pièces et rouleaux + les billets laissés). Recompte, corrige si besoin, puis <b>Valider le fond</b> : il est enregistré à ton nom et repris automatiquement dans le comptage du soir. L'écart avec la veille s'affiche.</p>" +
+      "<p><b>Notes de frais</b> : montant, motif, n° de ticket, et « payé avec la caisse » (sortie d'espèces, rajoutée au CA pour que l'écart reste juste) ou « avancé par… » (à rembourser). Une avance se rembourse avec la caisse par le bouton <b>Rembourser</b>.</p>" +
+      "<p><b>Le soir</b>, après le comptage : indique les <b>billets que tu laisses</b> ; les pièces et rouleaux restent toujours en caisse. L'appli calcule le fond laissé pour demain et le <b>retrait</b> ; note à qui il est remis. Le tableau de suivi récapitule chaque jour : fond, espèces, frais, recette, retrait, fond laissé, écart de fond.</p>" +
+      "<p><b>Rouleaux</b> : 2 € (25 pièces, 50 €), 1 € (25 pièces, 25 €), 0,50 € (40 pièces, 20 €).</p>") +
     sec("Sans réseau (hors ligne)",
       "<p>La caisse fonctionne <b>sans réseau</b> : chaque saisie (vente, caution, annulation, comptage) est d'abord enregistrée sur l'appareil, avec une copie de secours, puis envoyée à la base dès que le réseau revient (automatiquement, ou bouton <b>Synchroniser</b>).</p>" +
       "<p>Ouvre l'onglet Caisse <b>une fois avec du réseau</b> avant l'événement pour préparer l'appareil. Une saisie n'est jamais comptée deux fois, même si la synchro est relancée.</p>" +
