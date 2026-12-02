@@ -38,6 +38,8 @@ function aideHTML(role) {
       "<p>Le compteur <b>n'encaisse pas</b> : il sert à suivre les ventes et le stock. Les paiements passent par la caisse habituelle (espèces, terminal CB). Il faut du réseau pour chaque saisie, sinon un message d'erreur s'affiche et la vente n'est pas comptée.</p>") +
     sec("Articles à l'unité (capsules…)",
       "<p>Les articles (ex. série de capsules) ont une seule tuile « À l'unité », en mode Bar comme À emporter. Touche-la, tape la quantité, valide. Ils ont leur propre ligne de stock, comptée en unités.</p>") +
+    sec("Article divers (coffrets…)",
+      "<p>La tuile <b>Article divers</b> (avec les capsules) sert aux ventes sans tarif prévu : saisis la <b>désignation</b> (ex. « Coffret 2 flûtes »), le <b>prix unitaire</b> et la quantité, puis Valider. La vente compte dans le CA du compteur, mais pas dans le stock des cuvées.</p>") +
     sec("Caution des verres (onglet Caisse → Compteur)",
       "<p>Touche <b>Caution prise</b> quand un client laisse une caution, <b>Caution rendue</b> quand il rapporte le verre. Choisis <b>Espèces</b> ou <b>CB</b>, tape le nombre de verres, puis Valider.</p>" +
       "<p>Une caution non rendue est un verre vendu : elle compte dans le chiffre d'affaires, au compteur comme dans le comptage du soir. Chaque jour, le CA inclut les cautions prises − rendues du jour (une caution rendue le lendemain vient en déduction ce jour-là). « Verres en circulation » = cautions prises − rendues du jour ; ce compteur repart de zéro chaque jour (le stock, lui, continue d'un jour à l'autre).</p>") +
