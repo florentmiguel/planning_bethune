@@ -33,11 +33,12 @@ function aideHTML(role) {
       "<p>Si la journée était déjà signée, la signature est conservée et complétée automatiquement par « <i>modif. le … par …</i> ». Toute modification est enregistrée dans un historique.</p>" +
       "<p>Tu ne peux pas modifier les heures d'un autre responsable.</p>") +
     sec("Compter les ventes (onglet Caisse → Compteur)",
-      "<p>Choisis <b>Bar</b> ou <b>À emporter</b>, puis touche l'article (ex. coupe de Tradition). Un pavé numérique s'ouvre : tape la quantité (ex. 10), vérifie le total affiché, puis <b>Valider</b>. C efface, ⌫ retire le dernier chiffre.</p>" +
+      "<p>Choisis <b>Bar</b> ou <b>À emporter</b>, puis touche l'article (ex. coupe de Tradition). Une fenêtre s'ouvre : règle la <b>quantité</b> (− / + ou saisie directe) et, au bar, le nombre de <b>cautions verres</b> (autant que de coupes ; 2 pour une bouteille, à ajuster). Choisis le <b>règlement : espèces ou carte</b>, annonce le <b>total à facturer</b> affiché, puis <b>Valider</b> : la vente et les cautions sont enregistrées ensemble.</p>" +
+      "<p>Le soir, le comptage contrôle séparément les <b>espèces</b> (compteur espèces face aux espèces du jour) et la <b>carte</b> (compteur carte face au total CB).</p>" +
       "<p><b>Annuler</b> retire la dernière saisie. Les saisies précédentes s'annulent depuis « Dernières saisies ». Tu ne peux annuler que les tiennes.</p>" +
       "<p>Le compteur <b>n'encaisse pas</b> : il sert à suivre les ventes et le stock. Les paiements passent par la caisse habituelle (espèces, terminal CB). Il faut du réseau pour chaque saisie, sinon un message d'erreur s'affiche et la vente n'est pas comptée.</p>") +
     sec("Articles à l'unité (capsules…)",
-      "<p>Les articles (ex. série de capsules) ont une seule tuile « À l'unité », en mode Bar comme À emporter. Touche-la, tape la quantité, valide. Ils ont leur propre ligne de stock, comptée en unités.</p>") +
+      "<p>Les articles (ex. série de capsules) ont une seule tuile « À l'unité », en mode Bar comme À emporter. Touche-la, règle la quantité, choisis le règlement, valide. Ils ont leur propre ligne de stock, comptée en unités.</p>") +
     sec("Article divers (coffrets…)",
       "<p>La tuile <b>Article divers</b> (avec les capsules) sert aux ventes sans tarif prévu : saisis la <b>désignation</b> (ex. « Coffret 2 flûtes »), le <b>prix unitaire</b> et la quantité, puis Valider. La vente compte dans le CA du compteur, mais pas dans le stock des cuvées.</p>") +
     sec("Caution des verres (onglet Caisse → Compteur)",

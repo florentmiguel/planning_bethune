@@ -25,23 +25,23 @@ const isCau = v => v[3] === "P" || v[3] === "R";
 const isArt = p => p && p.type === "article";
 const artById = id => isArt(((CAI && CAI.produits) || []).find(p => p.id === id));
 function venAgg(iso) {
-  const r = { m: 0, mB: 0, mE: 0, n: 0, p: {}, div: { m: 0, n: 0, l: {} }, cau: { P: 0, R: 0, E: 0, C: 0, nP: 0, nR: 0, circ: 0 } };
+  const r = { m: 0, mB: 0, mE: 0, n: 0, reg: { E: 0, C: 0, X: 0 }, p: {}, div: { m: 0, n: 0, l: {} }, cau: { P: 0, R: 0, E: 0, C: 0, nP: 0, nR: 0, circ: 0 } };
   for (const v of (CAI && CAI.ventes) || []) {
     if (isCau(v)) { // cautions : solde par mode de paiement, et verres en circulation du jour (remis à zéro chaque jour)
       if (v[1] === iso) r.cau.circ += v[3] === "P" ? v[5] : -v[5];
       if (v[1] !== iso) continue;
       const m = v[5] * v[6], sg = v[3] === "P" ? 1 : -1;
-      r.cau[v[3]] += m; r.cau["n" + v[3]] += v[5]; r.cau[v[10] === "C" ? "C" : "E"] += sg * m;
+      r.cau[v[3]] += m; r.cau["n" + v[3]] += v[5]; r.cau[v[10] === "C" ? "C" : "E"] += sg * m; r.reg[v[10] === "C" ? "C" : "E"] += sg * m;
       continue;
     }
     if (v[1] !== iso) continue;
     if (v[3] === "D") { // article divers (coffrets…) : compté dans le CA, pas dans le stock
       const m = v[5] * v[6], k = (v[13] || "Article divers") + "|" + v[4], L = r.div.l[k] = r.div.l[k] || { q: 0, m: 0 };
-      L.q += v[5]; L.m += m; r.div.m += m; r.div.n += v[5]; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m; continue;
+      L.q += v[5]; L.m += m; r.div.m += m; r.div.n += v[5]; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m; r.reg[v[10] || "X"] += m; continue;
     }
     const q = v[5], m = q * v[6], x = r.p[v[2]] = r.p[v[2]] || { cB: 0, bB: 0, bE: 0, m: 0 };
     if (v[3] === "C") x.cB += q; else if (v[4] === "B") x.bB += q; else x.bE += q;
-    x.m += m; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m;
+    x.m += m; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m; r.reg[v[10] || "X"] += m; // règlement : E espèces, C carte, X non précisé (anciennes ventes)
   }
   for (const k in r.p) { const x = r.p[k]; x.eq = artById(+k) ? null : x.bB + x.bE + x.cB / COUPES; }
   return r;
@@ -196,7 +196,7 @@ function caiTotals() {
     (k.cau.nP || k.cau.nR ? "<div class='li' style='color:var(--mut)'><span>dont verres non rendus (cautions prises − rendues : espèces " + eur(k.cau.E) + ", CB " + eur(k.cau.C) + ")</span><b>" + eur(k.cau.E + k.cau.C) + "</b></div>" : "") +
     (k.nVen ? "<div class='li'><span>CA d'après le compteur</span><b>" + eur(k.caVen) + "</b></div>" +
       "<div class='li big2' style='color:" + (Math.abs(k.ecartVen) < 1 ? "var(--acc)" : "var(--warn)") + "'><span>Écart caisse − compteur</span><b>" + (k.ecartVen > 0 ? "+" : "") + eur(k.ecartVen) + "</b></div>"
-      : "<div class='li' style='color:var(--mut)'><span>Aucune vente au compteur ce jour</span><b></b></div>");
+      : "<div class='li' style='color:var(--mut)'><span>Aucune vente au compteur ce jour</span><b></b></div>") + regCtrl(k, CD.iso);
 }
 // Enregistrement automatique (après 0,8 s sans saisie)
 let caiPending = false;
@@ -247,7 +247,7 @@ function caiExport() {
   if (!jours.length && !(CAI.ventes || []).length) return infoBox("Aucune journée saisie pour cet événement.");
   const H = t => ({ v: t, s: "hdr" }), T = t => ({ v: t, s: "txt" }), N = c => c == null ? T("") : { v: c / 100, s: "eur" };
   const rc = [[{ v: "Journal de caisse — " + PER().libelle, s: "title" }], [],
-    ["Date", "Fond", "Espèces comptées", "dont billets", "dont pièces", "Espèces du jour", "CB", "Chèques", "dont verres non rendus (esp.)", "dont verres non rendus (CB)", "CA caisse", "CA compteur", "Écart / compteur", "Validée"].map(H)];
+    ["Date", "Fond", "Espèces comptées", "dont billets", "dont pièces", "Espèces du jour", "CB", "Chèques", "dont verres non rendus (esp.)", "dont verres non rendus (CB)", "CA caisse", "CA compteur", "Écart / compteur", "Compteur espèces", "Compteur carte", "Écart espèces", "Écart carte", "Validée"].map(H)];
   const rk = [[{ v: "Compteur de ventes — " + PER().libelle, s: "title" }], [], ["Date", "Cuvée / article", "Coupes (bar)", "Bar (btl ou unités)", "À emporter (btl ou unités)", "Équivalent btl", "Montant"].map(H)];
   const totK = { cB: 0, bB: 0, bE: 0, eq: 0, m: 0 };
   const rq = [[{ v: "Cautions verres — " + PER().libelle + (CAI.caution ? " (" + eur(CAI.caution) + " par verre)" : ""), s: "title" }], [],
@@ -255,7 +255,7 @@ function caiExport() {
   const totQ = { nP: 0, nR: 0, E: 0, C: 0 };
   const rv = [[{ v: "Bouteilles vendues d'après le stock — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom + (isArt(p) ? " (unités)" : "")), ["Total btl (cuvées)"]).map(H)];
   const rs = [[{ v: "Stock restant compté — " + PER().libelle, s: "title" }], [], ["Date"].concat(P2.map(p => p.nom), ["Valeur (prix à emporter)"]).map(H)];
-  const tot = { fond: 0, esp: 0, bil: 0, pie: 0, nettes: 0, cb: 0, ch: 0, ca: 0, caVen: 0, ecartVen: 0, cauE: 0, cauC: 0 }, totV = {}, totB = { b: 0, m: 0 };
+  const tot = { fond: 0, esp: 0, bil: 0, pie: 0, nettes: 0, cb: 0, ch: 0, ca: 0, caVen: 0, ecartVen: 0, cauE: 0, cauC: 0, rE: 0, rC: 0, eE: 0, eC: 0 }, totV = {}, totB = { b: 0, m: 0 };
   const jv = [...new Set(jours.concat((CAI.ventes || []).map(v => v[1])))].sort();
   for (const iso of jv) {
     const va = venAgg(iso), lab = rowByIso(iso) ? rowByIso(iso).label : iso, c = va.cau;
@@ -268,8 +268,9 @@ function caiExport() {
   rk.push([{ v: "TOTAL", s: "tot" }, { v: "", s: "tot" }, { v: totK.cB, s: "totInt" }, { v: totK.bB, s: "totInt" }, { v: totK.bE, s: "totInt" }, { v: Math.round(totK.eq * 100) / 100, s: "totInt" }, { v: totK.m / 100, s: "totEur" }]);
   for (const iso of jours) {
     const j = CAI.jours[iso], d = j.data || {}, k = caiCalc(d, P2, iso), lab = rowByIso(iso) ? rowByIso(iso).label : iso;
-    for (const f in tot) tot[f] += f === "fond" ? (d.fond || 0) : f === "cauE" ? k.cau.E : f === "cauC" ? k.cau.C : k[f];
-    rc.push([T(lab), { v: (d.fond || 0) / 100, s: "eur" }, { v: k.esp / 100, s: "eur" }, { v: k.bil / 100, s: "eur" }, { v: k.pie / 100, s: "eur" }, { v: k.nettes / 100, s: "eur" }, { v: k.cb / 100, s: "eur" }, { v: k.ch / 100, s: "eur" }, { v: k.cau.E / 100, s: "eur" }, { v: k.cau.C / 100, s: "eur" }, { v: k.ca / 100, s: "eur" }, { v: k.caVen / 100, s: "eur" }, { v: k.ecartVen / 100, s: "eur" }, T(j.cloture ? "oui (" + (j.par || "") + ")" : "non")]);
+    for (const f in tot) if (!["rE", "rC", "eE", "eC"].includes(f)) tot[f] += f === "fond" ? (d.fond || 0) : f === "cauE" ? k.cau.E : f === "cauC" ? k.cau.C : k[f];
+    rc.push([T(lab), { v: (d.fond || 0) / 100, s: "eur" }, { v: k.esp / 100, s: "eur" }, { v: k.bil / 100, s: "eur" }, { v: k.pie / 100, s: "eur" }, { v: k.nettes / 100, s: "eur" }, { v: k.cb / 100, s: "eur" }, { v: k.ch / 100, s: "eur" }, { v: k.cau.E / 100, s: "eur" }, { v: k.cau.C / 100, s: "eur" }, { v: k.ca / 100, s: "eur" }, { v: k.caVen / 100, s: "eur" }, { v: k.ecartVen / 100, s: "eur" }].concat((() => { const r = venAgg(iso).reg, eE = k.nettes + k.sorties - r.E, eC = k.cb - r.C; tot.rE += r.E; tot.rC += r.C; tot.eE += eE; tot.eC += eC;
+      return [{ v: r.E / 100, s: "eur" }, { v: r.C / 100, s: "eur" }, { v: eE / 100, s: "eur" }, { v: eC / 100, s: "eur" }]; })(), [T(j.cloture ? "oui (" + (j.par || "") + ")" : "non")]));
   }
   // stock : chaque jour de l'événement jusqu'au dernier jour saisi ou vendu
   const prem = jv.length ? jv[0] : "", der = jv.length ? jv[jv.length - 1] : "";
@@ -280,10 +281,10 @@ function caiExport() {
     totB.b = r1(totB.b + k.btl);
     rs.push([T(lab)].concat(P2.map(p => ({ v: k.lignes[p.id].restant, s: "int" })), [{ v: k.valStock / 100, s: "eur" }]));
   }
-  rc.push([{ v: "TOTAL", s: "tot" }, { v: "", s: "tot" }, { v: tot.esp / 100, s: "totEur" }, { v: tot.bil / 100, s: "totEur" }, { v: tot.pie / 100, s: "totEur" }, { v: tot.nettes / 100, s: "totEur" }, { v: tot.cb / 100, s: "totEur" }, { v: tot.ch / 100, s: "totEur" }, { v: tot.cauE / 100, s: "totEur" }, { v: tot.cauC / 100, s: "totEur" }, { v: tot.ca / 100, s: "totEur" }, { v: tot.caVen / 100, s: "totEur" }, { v: tot.ecartVen / 100, s: "totEur" }, { v: "", s: "tot" }]);
+  rc.push([{ v: "TOTAL", s: "tot" }, { v: "", s: "tot" }, { v: tot.esp / 100, s: "totEur" }, { v: tot.bil / 100, s: "totEur" }, { v: tot.pie / 100, s: "totEur" }, { v: tot.nettes / 100, s: "totEur" }, { v: tot.cb / 100, s: "totEur" }, { v: tot.ch / 100, s: "totEur" }, { v: tot.cauE / 100, s: "totEur" }, { v: tot.cauC / 100, s: "totEur" }, { v: tot.ca / 100, s: "totEur" }, { v: tot.caVen / 100, s: "totEur" }, { v: tot.ecartVen / 100, s: "totEur" }, { v: tot.rE / 100, s: "totEur" }, { v: tot.rC / 100, s: "totEur" }, { v: tot.eE / 100, s: "totEur" }, { v: tot.eC / 100, s: "totEur" }, { v: "", s: "tot" }]);
   rv.push([{ v: "TOTAL", s: "tot" }].concat(P2.map(p => ({ v: totV[p.id] || 0, s: "totInt" })), [{ v: totB.b, s: "totInt" }]));
   const sheets = ([
-    { name: "Caisse", widths: [28, 11, 16, 12, 12, 15, 12, 12, 16, 13, 13, 13, 14, 18], rows: rc },
+    { name: "Caisse", widths: [28, 11, 16, 12, 12, 15, 12, 12, 16, 13, 13, 13, 14, 15, 14, 13, 12, 18], rows: rc },
     { name: "Espèces", widths: [28, 16, 14, 14, 14, 16, 14, 18, 14, 14].concat(BILLETS.map(() => 13)), rows: [[{ v: "Suivi des espèces — " + PER().libelle, s: "title" }], [], ["Date", "Fond validé par", "Fond", "Espèces soir", "Frais caisse", "Recette espèces", "Retrait", "Remis à", "Fond laissé", "Écart fond"].concat(BILLETS.map(v => "Retrait " + valLbl(v) + " (nb)")).map(H)].concat(
       suiviLignes().map(l => [T(l.label), T(l.fondV ? l.fondV.par : "non validé"), { v: l.fond / 100, s: "eur" }, N(l.esp), { v: l.sorties / 100, s: "eur" }, N(l.recette), N(l.retrait), T(l.a), N(l.laisse), l.ecart == null ? T("") : { v: l.ecart / 100, s: "eur" }].concat(BILLETS.map(v => { const d = jourData(l.iso) || {}, r = (+(d.billets || {})[v] || 0) - (+((d.remise || {}).billets || {})[v] || 0); return l.esp == null ? T("") : { v: r, s: "int" }; })))).concat([(() => {
         // ligne TOTAL : frais, recette, retrait, écart de fond et billets retirés
@@ -324,7 +325,7 @@ function venHTML(iso, ro) {
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
   const lbl = v => v[3] === "D" ? v[5] + " × " + escH(v[13] || "Article divers") + (v[4] === "B" ? " · bar" : " · à emporter") : isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
     : artById(v[2]) ? v[5] + " × " + escH(P(v[2]).nom) + (v[4] === "B" ? " · bar" : " · à emporter")
-    : v[5] + " " + (v[3] === "C" ? "coupe" : "btl") + (v[5] > 1 ? "s" : "") + " " + escH(P(v[2]).nom) + (v[3] === "B" ? (v[4] === "B" ? " · bar" : " · à emporter") : "");
+    : v[5] + " " + (v[3] === "C" ? "coupe" : "btl") + (v[5] > 1 ? "s" : "") + " " + escH(P(v[2]).nom) + (v[3] === "B" ? (v[4] === "B" ? " · bar" : " · à emporter") : "") + (v[10] ? " · " + (v[10] === "C" ? "carte" : "espèces") : "");
   const sgn = v => v[3] === "R" ? "−" : "+", c = va.cau, cpr = CAI.caution;
   const cauCard = "<div class='card cai'><div class='ch'><b>Caution verres</b><small style='color:var(--mut)'>" + (cpr ? eur(cpr) + " par verre" : "montant à définir") + "</small></div>" +
     "<div class='vgrid' style='margin-top:4px'>" + [["P", "Caution prise", c.nP], ["R", "Caution rendue", c.nR]].map(([k, t, n]) =>
@@ -342,6 +343,8 @@ function venHTML(iso, ro) {
       (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
       "<div class='li'><span>Bar</span><b>" + eur(va.mB) + "</b></div><div class='li'><span>À emporter</span><b>" + eur(va.mE) + "</b></div>" +
+      "<div class='li'><span>Réglé en espèces <small style='color:var(--mut)'>(cautions comprises)</small></span><b>" + eur(va.reg.E) + "</b></div><div class='li'><span>Réglé par carte</span><b>" + eur(va.reg.C) + "</b></div>" +
+      (va.reg.X ? "<div class='li' style='color:var(--mut)'><span>Règlement non précisé</span><b>" + eur(va.reg.X) + "</b></div>" : "") +
       (va.div.n ? "<div class='li'><span>Articles divers <small style='color:var(--mut)'>(" + [...new Set(Object.keys(va.div.l).map(k => k.split("|")[0]))].map(escH).join(", ") + ")</small></span><b>" + eur(va.div.m) + "</b></div>" : "") +
       (c.nP || c.nR ? "<div class='li'><span>Verres non rendus <small style='color:var(--mut)'>(" + c.nP + " cautions prises, " + c.nR + " rendues)</small></span><b>" + eur(c.P - c.R) + "</b></div>" : "") +
       (rows ? "<div style='overflow-x:auto;margin-top:6px'><table class='stk'><tr><th></th><th>Coupes</th><th>Bar</th><th>Emp.</th><th>Montant</th></tr>" + rows + "</table></div>" : "") + "</div>" +
@@ -393,9 +396,7 @@ function venClick(b) {
   if (d.vt) {
     const [pid, fmt] = d.vt.split("|"), p = CAI.produits.find(x => x.id === +pid);
     if (!venPrix(p, fmt, VLIEU)) { infoBox("Prix " + (fmt === "C" ? "de la coupe" : "de la bouteille") + " non défini pour « " + escH(p.nom) + " ».<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
-    const lieu = fmt === "C" ? "B" : VLIEU;
-    venPad({ titre: (fmt === "C" ? "Coupe" : isArt(p) ? "Article" : "Bouteille") + " · " + escH(p.nom) + (fmt === "B" ? (lieu === "B" ? " · bar" : " · à emporter") : ""), prix: venPrix(p, fmt, lieu), tuile: b,
-      op: n => ({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: n, p_prix: venPrix(p, fmt, lieu) } }) });
+    venVente(p, fmt, iso);
     return true;
   }
   if (d.vc) {
@@ -469,7 +470,7 @@ function offRowFrom(op) {
   const a = op.args, now = new Date(), hh = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   return op.fn === "ptg_caution_add"
     ? [op.cid, a.p_iso, null, a.p_sens, "B", a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode, op.cid, 1]
-    : [op.cid, a.p_iso, a.p_pid, a.p_fmt, a.p_lieu, a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, null, op.cid, 1, a.p_libelle || null];
+    : [op.cid, a.p_iso, a.p_pid, a.p_fmt, a.p_lieu, a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode || null, op.cid, 1, a.p_libelle || null];
 }
 // Recolle les saisies pas encore envoyées sur les données reçues de la base
 function offMerge() {
@@ -741,13 +742,73 @@ function espInit() {
 function venDivers(tile, iso) {
   if (vBusy) return;
   const inp = (id, lab, ph, mode, v) => "<label style='display:block;margin:10px 0 0;text-align:left'><span style='font-size:14px;color:var(--mut)'>" + lab + "</span><input id='" + id + "' " + (mode ? "inputmode='" + mode + "' " : "") + "placeholder='" + ph + "' value='" + (v || "") + "' style='width:100%;font:inherit;font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'></label>";
-  confirmBox("<b>Article divers · " + (VLIEU === "B" ? "bar" : "à emporter") + "</b>" + inp("dvl", "Désignation", "Coffret 2 flûtes…", "", "") + inp("dvp", "Prix unitaire (€)", "45,00", "decimal", "") + inp("dvq", "Quantité", "1", "numeric", "1") +
+  confirmBox("<b>Article divers · " + (VLIEU === "B" ? "bar" : "à emporter") + "</b>" + inp("dvl", "Désignation", "Coffret 2 flûtes…", "", "") + inp("dvp", "Prix unitaire (€)", "45,00", "decimal", "") + inp("dvq", "Quantité", "1", "numeric", "1") + regHTML() +
     "<div id='dvt' style='font-size:18px;font-weight:700;margin-top:10px;min-height:24px'></div>", () => {}, "Valider");
   const val = () => ({ l: $("dvl").value.trim(), p: parseEur($("dvp").value), q: Math.min(500, Math.max(0, parseInt($("dvq").value) || 0)) });
-  const show = () => { const v = val(); $("dvt").textContent = v.p > 0 && v.q ? v.q + " × " + eur(v.p) + " = " + eur(v.q * v.p) : ""; $("myes").disabled = !(v.l && v.p > 0 && v.q); };
-  $("mtxt").oninput = show; show(); setTimeout(() => $("dvl").focus(), 50);
-  const close = () => { $("modal").classList.add("hide"); $("mtxt").oninput = null; $("myes").disabled = false; };
+  const show = () => { const v = val(); $("dvt").textContent = v.p > 0 && v.q ? "À facturer : " + eur(v.q * v.p) + (VREG ? " · " + (VREG === "C" ? "CB" : "espèces") : "") : ""; $("myes").disabled = !(v.l && v.p > 0 && v.q && VREG); };
+  $("mtxt").oninput = show; $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); show(); } }; show(); setTimeout(() => $("dvl").focus(), 50);
+  const close = () => { $("modal").classList.add("hide"); $("mtxt").oninput = null; $("mtxt").onclick = null; $("myes").disabled = false; };
   $("mno").onclick = close;
-  $("myes").onclick = () => { const v = val(); if (!(v.l && v.p > 0 && v.q)) return; close();
-    offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: VLIEU, p_qte: v.q, p_prix: v.p, p_libelle: v.l.slice(0, 80) } }); renderCaisse(); };
+  $("myes").onclick = () => { const v = val(); if (!(v.l && v.p > 0 && v.q && VREG)) return; close();
+    offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: VLIEU, p_qte: v.q, p_prix: v.p, p_libelle: v.l.slice(0, 80), p_mode: VREG } }); renderCaisse(); };
+}
+
+// ===================== Vente : quantité + cautions verres + règlement, total à facturer =====================
+// Bar : coupe ou bouteille + cautions (coupes : autant que de coupes ; bouteille : 2 par défaut). À emporter : pas de caution.
+// Règlement espèces ou CB pour toute la vente (vin + cautions) : contrôle séparé des espèces et de la carte le soir.
+let VREG = null; // pas de règlement pré-choisi : on le touche à chaque vente
+function regHTML() {
+  return "<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px'>" +
+    [["E", "Espèces"], ["C", "Carte"]].map(([k, t]) => "<button data-reg='" + k + "' class='regb" + (VREG === k ? " on" : "") + "'>" + t + "</button>").join("") + "</div>";
+}
+function regMaj() { document.querySelectorAll("#mtxt [data-reg]").forEach(b => b.classList.toggle("on", b.dataset.reg === VREG)); }
+function venVente(p, fmt, iso) {
+  if (vBusy) return;
+  const lieu = fmt === "C" ? "B" : VLIEU, pr = venPrix(p, fmt, lieu), bar = lieu === "B" && !isArt(p), cp = CAI.caution || 0;
+  let q = 1, c = !bar || !cp ? 0 : fmt === "C" ? 1 : 2, lie = true; VREG = null;
+  const unite = fmt === "C" ? "coupe" : isArt(p) ? "unité" : "btl";
+  const stp = (k, lab) => "<div style='display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)'><span style='text-align:left;font-size:16px'>" + lab + "</span><span class='vst'><button data-q='" + k + "|-1'>−</button><input id='vq" + k + "' inputmode='numeric'><button data-q='" + k + "|1'>+</button></span></div>";
+  confirmBox("<b>" + (fmt === "C" ? "Coupe" : isArt(p) ? "Article" : "Bouteille") + " · " + escH(p.nom) + " · " + (lieu === "B" ? "bar" : "à emporter") + "</b>" +
+    "<div style='font-size:14px;color:var(--mut)'>" + eur(pr) + (fmt === "C" ? " la coupe" : isArt(p) ? " l'unité" : " la bouteille") + "</div>" +
+    stp("q", fmt === "C" ? "Coupes" : isArt(p) ? "Quantité" : "Bouteilles") +
+    (bar && cp ? stp("c", "Cautions verres <small style='color:var(--mut)'>" + eur(cp) + " / verre</small>") : "") +
+    regHTML() +
+    "<div id='vfact' style='background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:15px;text-align:left'></div>", () => {}, "Valider");
+  const show = () => {
+    $("vqq").value = q; if ($("vqc")) $("vqc").value = c;
+    $("vfact").innerHTML = "<div style='display:flex;justify-content:space-between'><span>" + q + " " + unite + (q > 1 && unite !== "unité" ? "s" : "") + " × " + eur(pr) + "</span><span>" + eur(q * pr) + "</span></div>" +
+      (c ? "<div style='display:flex;justify-content:space-between'><span>" + c + " caution" + (c > 1 ? "s" : "") + " × " + eur(cp) + "</span><span>" + eur(c * cp) + "</span></div>" : "") +
+      "<div style='display:flex;justify-content:space-between;font-size:22px;font-weight:700;margin-top:6px'><span>À facturer</span><span>" + eur(q * pr + c * cp) + "</span></div>" +
+      "<div style='font-size:13px;color:" + (VREG ? "var(--mut)" : "var(--warn)") + "'>" + (VREG ? "Réglé " + (VREG === "C" ? "par carte" : "en espèces") : "Choisis le règlement : espèces ou carte") + "</div>";
+    $("myes").disabled = !(q > 0 && VREG);
+  };
+  const lire = k => Math.min(500, Math.max(0, parseInt($("vq" + k).value) || 0));
+  $("mtxt").onclick = e => {
+    const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); return show(); }
+    const b = e.target.closest("[data-q]"); if (!b) return; const [k, d] = b.dataset.q.split("|");
+    if (k === "q") { const old = q; q = Math.max(1, q + +d); if (fmt === "C" && lie && c === old) c = q; } else { c = Math.max(0, c + +d); lie = false; }
+    show();
+  };
+  $("mtxt").oninput = e => { if (e.target.id === "vqq") { const old = q; q = Math.max(1, lire("q")); if (fmt === "C" && lie && c === old) c = q; } if (e.target.id === "vqc") { c = lire("c"); lie = false; }
+    const t = e.target, pos = t.value.length; show(); t.setSelectionRange && t.setSelectionRange(pos, pos); };
+  const close = () => { $("modal").classList.add("hide"); $("mtxt").onclick = null; $("mtxt").oninput = null; $("myes").disabled = false; };
+  $("mno").onclick = close;
+  $("myes").onclick = () => {
+    if (!(q > 0 && VREG)) return; close();
+    offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: q, p_prix: pr, p_mode: VREG } });
+    if (c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: VREG, p_qte: c, p_prix: cp } });
+    renderCaisse();
+  };
+  show();
+}
+
+// Contrôle séparé espèces / carte : ce que dit le compteur face à ce qui a été compté
+function regCtrl(k, iso) {
+  const r = venAgg(iso).reg; if (!r.E && !r.C) return "";
+  const espJour = k.nettes + k.sorties; // espèces du jour, frais payés avec la caisse rajoutés
+  const L = (t, cpt, cai) => { const e = cai - cpt; return "<div class='li'><span>" + t + " <small style='color:var(--mut)'>compteur " + eur(cpt) + " · compté " + eur(cai) + "</small></span><b style='color:" + (Math.abs(e) < 1 ? "var(--acc)" : "var(--warn)") + "'>" + (e > 0 ? "+" : "") + eur(e) + "</b></div>"; };
+  return "<div class='ch' style='margin-top:10px'><b style='font-size:14px'>Contrôle par règlement</b><small style='color:var(--mut)'>écart</small></div>" +
+    L("Espèces", r.E, espJour) + L("Carte", r.C, k.cb) +
+    (r.X ? "<div style='font-size:12px;color:var(--mut)'>" + eur(r.X) + " de ventes sans règlement précisé (saisies avant cette version) : l'écart par règlement est faussé d'autant.</div>" : "") +
+    (k.ch ? "<div style='font-size:12px;color:var(--mut)'>Chèques : " + eur(k.ch) + " (non suivis au compteur).</div>" : "");
 }
