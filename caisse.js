@@ -747,6 +747,7 @@ function venDivers(tile, iso) {
   const val = () => ({ l: $("dvl").value.trim(), p: parseEur($("dvp").value), q: Math.min(500, Math.max(0, parseInt($("dvq").value) || 0)) });
   const show = () => { const v = val(); $("dvt").textContent = v.p > 0 && v.q ? "À facturer : " + eur(v.q * v.p) + (VREG ? " · " + (VREG === "C" ? "CB" : "espèces") : "") : ""; $("myes").disabled = !(v.l && v.p > 0 && v.q && VREG); };
   $("mtxt").oninput = show; $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); show(); } }; show(); setTimeout(() => $("dvl").focus(), 50);
+  selTout(["dvp", "dvq"]);
   const close = () => { $("modal").classList.add("hide"); $("mtxt").oninput = null; $("mtxt").onclick = null; $("myes").disabled = false; };
   $("mno").onclick = close;
   $("myes").onclick = () => { const v = val(); if (!(v.l && v.p > 0 && v.q && VREG)) return; close();
@@ -783,6 +784,7 @@ function venVente(p, fmt, iso) {
     $("myes").disabled = !(q > 0 && VREG);
   };
   const lire = k => Math.min(500, Math.max(0, parseInt($("vq" + k).value) || 0));
+  selTout(["vqq", "vqc"]);
   $("mtxt").onclick = e => {
     const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); return show(); }
     const b = e.target.closest("[data-q]"); if (!b) return; const [k, d] = b.dataset.q.split("|");
@@ -811,4 +813,11 @@ function regCtrl(k, iso) {
     L("Espèces", r.E, espJour) + L("Carte", r.C, k.cb) +
     (r.X ? "<div style='font-size:12px;color:var(--mut)'>" + eur(r.X) + " de ventes sans règlement précisé (saisies avant cette version) : l'écart par règlement est faussé d'autant.</div>" : "") +
     (k.ch ? "<div style='font-size:12px;color:var(--mut)'>Chèques : " + eur(k.ch) + " (non suivis au compteur).</div>" : "");
+}
+
+// Toucher un chiffre le sélectionne en entier : la saisie au pavé numérique le remplace au lieu de s'ajouter
+function selTout(ids) {
+  for (const id of ids) { const i = $(id); if (!i) continue;
+    const sel = () => setTimeout(() => { try { i.setSelectionRange(0, i.value.length); } catch (e) { i.select(); } }, 0);
+    i.addEventListener("focus", sel); i.addEventListener("click", sel); i.addEventListener("mouseup", e => e.preventDefault()); }
 }
