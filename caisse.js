@@ -293,6 +293,12 @@ function caiExport() {
       })()]) },
     { name: "Frais", widths: [28, 30, 14, 22, 18, 14], rows: [[{ v: "Notes de frais — " + PER().libelle, s: "title" }], [], ["Date", "Motif", "Montant", "Type", "Qui", "N° ticket"].map(H)].concat(
       DAYS.flatMap(x => ((jourData(x.iso) || {}).frais || []).map(f => [T(x.label), T(f.motif || ""), { v: f.m / 100, s: "eur" }, T(f.k === "caisse" ? "Payé avec la caisse" : f.k === "avance" ? (avances().some(a => a.id === f.id && a.rembIso) ? "Avance remboursée" : "Avance à rembourser") : "Remboursement d'avance"), T(f.par || ""), T(f.ticket || "")]))) },
+    { name: "Journal", widths: [24, 8, 30, 12, 8, 12, 12, 12, 16], rows: [[{ v: "Journal des saisies — " + PER().libelle, s: "title" }], [], ["Date", "Heure", "Saisie", "Lieu", "Qté", "Prix unit.", "Montant", "Règlement", "Saisi par"].map(H)].concat(
+      (CAI.ventes || []).slice().sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : String(a[9]).localeCompare(String(b[9]))).map(v => {
+        const p = CAI.produits.find(x => x.id === v[2]), sg = v[3] === "R" ? -1 : 1;
+        const quoi = v[3] === "D" ? (v[13] || "Article divers") + " (divers)" : v[3] === "P" ? "Caution prise" : v[3] === "R" ? "Caution rendue" : (p ? p.nom : "?") + (v[3] === "C" ? " · coupe" : isArt(p) ? "" : " · bouteille");
+        return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T(quoi), T(isCau(v) ? "" : v[4] === "B" ? "bar" : "à emporter"), { v: sg * v[5], s: "int" }, { v: v[6] / 100, s: "eur" }, { v: sg * v[5] * v[6] / 100, s: "eur" }, T(v[10] === "C" ? "carte" : v[10] === "E" ? "espèces" : ""), T(v[7] || "")];
+      })) },
     { name: "Compteur", widths: [28, 20, 13, 18, 24, 14, 13], rows: rk },
     { name: "Cautions", widths: [28, 15, 16, 22, 22, 30, 24], rows: rq.concat([[{ v: "TOTAL", s: "tot" }, { v: totQ.nP, s: "totInt" }, { v: totQ.nR, s: "totInt" }, { v: totQ.E / 100, s: "totEur" }, { v: totQ.C / 100, s: "totEur" }, { v: (totQ.E + totQ.C) / 100, s: "totEur" }, { v: totQ.nP - totQ.nR, s: "totInt" }]]) },
     { name: "Vendu (stock)", widths: [28].concat(P2.map(() => 14), [11]), rows: rv },
@@ -321,7 +327,7 @@ function venHTML(iso, ro) {
       "<button class='vt' data-vdiv" + dis + ">" + (va.div.n ? "<span class='vn'>" + va.div.n + "</span>" : "") + "<b>Article divers</b><small>Coffret… désignation et prix à saisir</small><span class='vp'>Prix libre</span></button>"]), 1]])
     .filter(g => g[1].length);
   const tilesHTML = "<div class='vgroups'>" + groupes.map(g => "<div class='vgrp' style='--span:" + g[2] + "'><div class='vgrid'>" + g[1].join("") + "</div></div>").join("") + "</div>";
-  const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm));
+  const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm)), jour = (CAI.ventes || []).filter(v => v[1] === iso);
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
   const lbl = v => v[3] === "D" ? v[5] + " × " + escH(v[13] || "Article divers") + (v[4] === "B" ? " · bar" : " · à emporter") : isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
     : artById(v[2]) ? v[5] + " × " + escH(P(v[2]).nom) + (v[4] === "B" ? " · bar" : " · à emporter")
@@ -349,8 +355,9 @@ function venHTML(iso, ro) {
       (c.nP || c.nR ? "<div class='li'><span>Verres non rendus <small style='color:var(--mut)'>(" + c.nP + " cautions prises, " + c.nR + " rendues)</small></span><b>" + eur(c.P - c.R) + "</b></div>" : "") +
       (rows ? "<div style='overflow-x:auto;margin-top:6px'><table class='stk'><tr><th></th><th>Coupes</th><th>Bar</th><th>Emp.</th><th>Montant</th></tr>" + rows + "</table></div>" : "") + "</div>" +
     offStatusHTML() +
-    (mine.length ? "<details class='card cai fold' id='vlist'" + (VOPEN.vlist ? " open" : "") + "><summary><b>Dernières saisies</b><small>" + (adm ? "toutes" : "les miennes") + "</small></summary>" +
-      mine.slice(-15).reverse().map(v => "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (adm && !v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + (ro ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>") + "</div>").join("") + "</details>" : "") +
+    (jour.length ? "<details class='card cai fold' id='vlist'" + (VOPEN.vlist ? " open" : "") + "><summary><b>Journal des saisies du jour</b><small>" + jour.length + " saisie" + (jour.length > 1 ? "s" : "") + "</small></summary>" +
+      "<div style='font-size:12px;color:var(--mut);margin-bottom:4px'>Toutes les saisies, la plus récente en haut. Journal complet de l'événement : export Excel (Comptage du soir), feuille « Journal ».</div>" +
+      jour.slice().reverse().map(v => "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (!v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + (ro || !(v[8] || adm) ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>") + "</div>").join("") + "</details>" : "") +
     (adm ? "<details class='card cai fold' id='vtarifs'" + (VOPEN.vtarifs ? " open" : "") + "><summary><b>Tarifs de cet événement</b><small>admin</small></summary>" +
       "<div style='font-size:13px;color:var(--mut)'>Prix en €. Bouteille bar vide = prix général du produit ; bouteille à emporter vide = prix bar. " + COUPES + " coupes par bouteille.</div>" +
       "<div class='li' style='font-size:12px;color:var(--mut)'><span style='flex:1'></span><span class='tcol'>Btl bar</span><span class='tcol'>Btl emp.</span><span class='tcol'>Coupe</span></div>" +
