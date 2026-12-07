@@ -57,7 +57,8 @@ function aideHTML(role) {
     sec("Stock",
       "<p>Les chiffres <b>en gris</b> sont calculés : début = restant de la veille ; restant = début + réassort − ventes du compteur. Tu n'as rien à saisir si tout est juste.</p>" +
       "<p><b>Comptage le soir</b> : tape le restant réel ; il remplace le calcul et devient le début du lendemain. L'écart (compté − calculé) s'affiche.</p>" +
-      "<p><b>Comptage le matin</b> : touche la case <b>Début</b> et saisis les <b>cartons complets</b> et les <b>bouteilles hors carton</b> (frigos…), 6 bouteilles par carton par défaut. « Reprendre le stock calculé » annule ce comptage.</p>") +
+      "<p><b>Comptage le matin</b> : touche la case <b>Début</b> et saisis les <b>cartons complets</b> et les <b>bouteilles hors carton</b> (frigos…), 6 bouteilles par carton par défaut. « Reprendre le stock calculé » annule ce comptage.</p>" +
+      "<p><b>Bouteilles en expo</b> (encart sous le stock) : saisis-les une fois, elles sont reprises chaque jour et ajoutées automatiquement aux comptages du soir et du matin. Tu ne comptes que les frigos et les cartons ; modifie l'encart seulement quand l'expo change.</p>") +
     sec("Comptage du soir (onglet Caisse → Comptage)",
       "<p>Saisis le fond de caisse, les billets et pièces, chaque CB et chèque, puis le stock restant par cuvée. L'<b>écart</b> compare le CA de la caisse au CA du <b>compteur de ventes</b>. Le <b>stock se déduit en temps réel</b> des ventes du compteur (7 coupes = 1 bouteille) ; le stock restant est aussi affiché sur chaque tuile. La <b>valeur du stock</b> restant est calculée au prix à emporter.</p>" +
       "<p><b>Valider la journée</b> verrouille le comptage et les ventes du jour. Seul l'administrateur peut la rouvrir.</p>");
