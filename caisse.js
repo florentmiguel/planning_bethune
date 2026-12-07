@@ -325,7 +325,7 @@ function venHTML(iso, ro) {
   // en paysage : 5 colonnes = coupes (2) + bouteilles (2) + capsules (1)
   const groupes = (VLIEU === "B" ? [["Coupes", vins.map(p => tile(p, "C")), 2]] : [])
     .concat([[VLIEU === "B" ? "Bouteilles 75 cl" : "Bouteilles 75 cl à emporter", vins.map(p => tile(p, "B")), 2], ["Capsules", arts.map(p => tile(p, "B")).concat([
-      "<button class='vt' data-vdiv" + dis + ">" + (va.div.n ? "<span class='vn'>" + va.div.n + "</span>" : "") + "<b>Article divers</b><small>Coffret… désignation et prix à saisir</small><span class='vp'>Prix libre</span></button>"]), 1]])
+      "<button class='vt' data-vdiv" + dis + ">" + (va.div.n ? "<span class='vn'>" + va.div.n + "</span>" : "") + "<b>Article divers</b><small>Coffret…</small><span class='vp' style='font-size:16px'>Prix à saisir</span></button>"]), 1]])
     .filter(g => g[1].length);
   const tilesHTML = "<div class='vgroups'>" + groupes.map(g => "<div class='vgrp' style='--span:" + g[2] + "'><div class='vgrid'>" + g[1].join("") + "</div></div>").join("") + "</div>";
   const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm)), jour = (CAI.ventes || []).filter(v => v[1] === iso);
@@ -345,7 +345,7 @@ function venHTML(iso, ro) {
     (ro ? "<div class='note'>Journée validée : ventes verrouillées." + (adm ? " Rouvre-la depuis « Comptage du soir »." : "") + "</div>" : "") +
     "<div class='vlay'><div class='vmain'>" +
     "<div class='card cai'><div class='lieu'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
-    tilesHTML + "</div></div><div class='vside'>" +
+    tilesHTML + "</div></div><div class='vside'>" + panHTML(ro) +
     "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
       (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
@@ -401,6 +401,9 @@ function venClick(b) {
   if (d.vl) { VLIEU = d.vl; renderCaisse(); return true; }
   if (d.vauj !== undefined) { CDAY = isoOf(NOW()); CD = null; renderCaisse(); return true; }
   if (d.vdiv !== undefined) { venDivers(b, iso); return true; }
+  if (d.panx !== undefined) { PAN.splice(+d.panx, 1); panSave(); renderCaisse(); return true; }
+  if (d.panvide !== undefined) { confirmBox("Vider le panier ?", () => { PAN = []; panSave(); renderCaisse(); }, "Vider"); return true; }
+  if (d.panok !== undefined) { panValider(iso); return true; }
   if (d.vt) {
     const [pid, fmt] = d.vt.split("|"), p = CAI.produits.find(x => x.id === +pid);
     if (!venPrix(p, fmt, VLIEU)) { infoBox("Prix " + (fmt === "C" ? "de la coupe" : "de la bouteille") + " non défini pour « " + escH(p.nom) + " ».<br><span style='font-size:15px;color:var(--mut)'>" + (role() === "admin" ? "Renseigne-le dans « Tarifs de cet événement », en bas." : "Demande à l'administrateur de le renseigner.") + "</span>", true); return true; }
@@ -750,16 +753,16 @@ function espInit() {
 function venDivers(tile, iso) {
   if (vBusy) return;
   const inp = (id, lab, ph, mode, v) => "<label style='display:block;margin:10px 0 0;text-align:left'><span style='font-size:14px;color:var(--mut)'>" + lab + "</span><input id='" + id + "' " + (mode ? "inputmode='" + mode + "' " : "") + "placeholder='" + ph + "' value='" + (v || "") + "' style='width:100%;font:inherit;font-size:20px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'></label>";
-  confirmBox("<b>Article divers · " + (VLIEU === "B" ? "bar" : "à emporter") + "</b>" + inp("dvl", "Désignation", "Coffret 2 flûtes…", "", "") + inp("dvp", "Prix unitaire (€)", "45,00", "decimal", "") + inp("dvq", "Quantité", "1", "numeric", "1") + regHTML() +
-    "<div id='dvt' style='font-size:18px;font-weight:700;margin-top:10px;min-height:24px'></div>", () => {}, "Valider");
+  confirmBox("<b>Article divers · " + (VLIEU === "B" ? "bar" : "à emporter") + "</b>" + inp("dvl", "Désignation", "Coffret 2 flûtes…", "", "") + inp("dvp", "Prix unitaire (€)", "45,00", "decimal", "") + inp("dvq", "Quantité", "1", "numeric", "1") +
+    "<div id='dvt' style='font-size:18px;font-weight:700;margin-top:10px;min-height:24px'></div>", () => {}, "Ajouter au panier");
   const val = () => ({ l: $("dvl").value.trim(), p: parseEur($("dvp").value), q: Math.min(500, Math.max(0, parseInt($("dvq").value) || 0)) });
-  const show = () => { const v = val(); $("dvt").textContent = v.p > 0 && v.q ? "À facturer : " + eur(v.q * v.p) + (VREG ? " · " + (VREG === "C" ? "CB" : "espèces") : "") : ""; $("myes").disabled = !(v.l && v.p > 0 && v.q && VREG); };
-  $("mtxt").oninput = show; $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); show(); } }; show(); setTimeout(() => $("dvl").focus(), 50);
+  const show = () => { const v = val(); $("dvt").textContent = v.p > 0 && v.q ? "Ligne : " + eur(v.q * v.p) : ""; $("myes").disabled = !(v.l && v.p > 0 && v.q); };
+  $("mtxt").oninput = show; show(); setTimeout(() => $("dvl").focus(), 50);
   selTout(["dvp", "dvq"]);
   const close = () => { $("modal").classList.add("hide"); $("mtxt").oninput = null; $("mtxt").onclick = null; $("myes").disabled = false; };
   $("mno").onclick = close;
-  $("myes").onclick = () => { const v = val(); if (!(v.l && v.p > 0 && v.q && VREG)) return; close();
-    offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: VLIEU, p_qte: v.q, p_prix: v.p, p_libelle: v.l.slice(0, 80), p_mode: VREG } }); renderCaisse(); };
+  $("myes").onclick = () => { const v = val(); if (!(v.l && v.p > 0 && v.q)) return; close();
+    panAdd({ k: "d", libelle: v.l.slice(0, 80), lieu: VLIEU, q: v.q, c: 0, pr: v.p, cp: 0 }); };
 }
 
 // ===================== Vente : quantité + cautions verres + règlement, total à facturer =====================
@@ -781,20 +784,17 @@ function venVente(p, fmt, iso) {
     "<div style='font-size:14px;color:var(--mut)'>" + eur(pr) + (fmt === "C" ? " la coupe" : isArt(p) ? " l'unité" : " la bouteille") + "</div>" +
     stp("q", fmt === "C" ? "Coupes" : isArt(p) ? "Quantité" : "Bouteilles") +
     (bar && cp ? stp("c", "Cautions verres <small style='color:var(--mut)'>" + eur(cp) + " / verre</small>") : "") +
-    regHTML() +
-    "<div id='vfact' style='background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:15px;text-align:left'></div>", () => {}, "Valider");
+    "<div id='vfact' style='background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:15px;text-align:left'></div>", () => {}, "Ajouter au panier");
   const show = () => {
     $("vqq").value = q; if ($("vqc")) $("vqc").value = c;
     $("vfact").innerHTML = "<div style='display:flex;justify-content:space-between'><span>" + q + " " + unite + (q > 1 && unite !== "unité" ? "s" : "") + " × " + eur(pr) + "</span><span>" + eur(q * pr) + "</span></div>" +
       (c ? "<div style='display:flex;justify-content:space-between'><span>" + c + " caution" + (c > 1 ? "s" : "") + " × " + eur(cp) + "</span><span>" + eur(c * cp) + "</span></div>" : "") +
-      "<div style='display:flex;justify-content:space-between;font-size:22px;font-weight:700;margin-top:6px'><span>À facturer</span><span>" + eur(q * pr + c * cp) + "</span></div>" +
-      "<div style='font-size:13px;color:" + (VREG ? "var(--mut)" : "var(--warn)") + "'>" + (VREG ? "Réglé " + (VREG === "C" ? "par carte" : "en espèces") : "Choisis le règlement : espèces ou carte") + "</div>";
-    $("myes").disabled = !(q > 0 && VREG);
+      "<div style='display:flex;justify-content:space-between;font-size:20px;font-weight:700;margin-top:6px'><span>Ligne</span><span>" + eur(q * pr + c * cp) + "</span></div>";
+    $("myes").disabled = !(q > 0);
   };
   const lire = k => Math.min(500, Math.max(0, parseInt($("vq" + k).value) || 0));
   selTout(["vqq", "vqc"]);
   $("mtxt").onclick = e => {
-    const r = e.target.closest("[data-reg]"); if (r) { VREG = r.dataset.reg; regMaj(); return show(); }
     const b = e.target.closest("[data-q]"); if (!b) return; const [k, d] = b.dataset.q.split("|");
     if (k === "q") { const old = q; q = Math.max(1, q + +d); if (fmt === "C" && lie && c === old) c = q; } else { c = Math.max(0, c + +d); lie = false; }
     show();
@@ -804,10 +804,8 @@ function venVente(p, fmt, iso) {
   const close = () => { $("modal").classList.add("hide"); $("mtxt").onclick = null; $("mtxt").oninput = null; $("myes").disabled = false; };
   $("mno").onclick = close;
   $("myes").onclick = () => {
-    if (!(q > 0 && VREG)) return; close();
-    offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: p.id, p_fmt: fmt, p_lieu: lieu, p_qte: q, p_prix: pr, p_mode: VREG } });
-    if (c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: VREG, p_qte: c, p_prix: cp } });
-    renderCaisse();
+    if (!(q > 0)) return; close();
+    panAdd({ k: "p", pid: p.id, nom: p.nom, fmt, lieu, q, c, pr, cp, art: isArt(p) });
   };
   show();
 }
@@ -828,4 +826,41 @@ function selTout(ids) {
   for (const id of ids) { const i = $(id); if (!i) continue;
     const sel = () => setTimeout(() => { try { i.setSelectionRange(0, i.value.length); } catch (e) { i.select(); } }, 0);
     i.addEventListener("focus", sel); i.addEventListener("click", sel); i.addEventListener("mouseup", e => e.preventDefault()); }
+}
+
+// ===================== Panier : plusieurs articles validés en une fois, avec un seul règlement =====================
+// Ligne : { k: "p" (produit) | "d" (article divers), pid, nom | libelle, fmt, lieu, q, c (cautions), pr, cp }
+let PAN = (() => { try { return JSON.parse(localStorage.getItem("ptg-panier") || "[]"); } catch (e) { return []; } })();
+function panSave() { try { localStorage.setItem("ptg-panier", JSON.stringify(PAN)); } catch (e) {} }
+const panLigne = l => l.q * l.pr + (l.c || 0) * (l.cp || 0);
+const panTotal = () => PAN.reduce((t, l) => t + panLigne(l), 0);
+const panNom = l => l.k === "d" ? l.q + " × " + escH(l.libelle) : l.q + " " + (l.fmt === "C" ? "coupe" + (l.q > 1 ? "s" : "") : l.art ? "×" : "btl" + (l.q > 1 ? "s" : "")) + " " + escH(l.nom);
+function panAdd(l) { PAN.push(l); panSave(); renderCaisse(); }
+function panHTML(ro) {
+  const n = PAN.length;
+  const lignes = PAN.map((l, i) => "<div class='li'><span>" + panNom(l) + " <small style='color:var(--mut)'>· " + (l.lieu === "B" ? "bar" : "à emporter") + (l.c ? " · + " + l.c + " caution" + (l.c > 1 ? "s" : "") : "") + "</small></span><b>" + eur(panLigne(l)) + "</b><button class='clr' data-panx='" + i + "'>×</button></div>").join("");
+  return "<div class='card cai vpan'><div class='ch'><b>Panier</b><b>" + (n ? eur(panTotal()) : "") + "</b></div>" +
+    (n ? lignes + "<div class='pbtn'><button class='lnk' data-panvide>Vider</button><button class='big' data-panok" + (ro ? " disabled" : "") + ">Valider · " + eur(panTotal()) + "</button></div>"
+       : "<div style='font-size:13px;color:var(--mut)'>Touche des articles pour les ajouter, puis Valider.</div>") + "</div>" +
+    (n ? "<div class='vbar'><span><b>Panier</b> · " + n + " ligne" + (n > 1 ? "s" : "") + "</span><button data-panok" + (ro ? " disabled" : "") + ">Valider · " + eur(panTotal()) + "</button></div>" : "");
+}
+function panValider(iso) {
+  if (!PAN.length) return; VREG = null;
+  confirmBox("<b>Valider le panier</b><div style='text-align:left;margin-top:8px'>" +
+    PAN.map(l => "<div style='display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)'><span>" + panNom(l) + (l.c ? " <small style='color:var(--mut)'>+ " + l.c + " caution" + (l.c > 1 ? "s" : "") + "</small>" : "") + "</span><b>" + eur(panLigne(l)) + "</b></div>").join("") + "</div>" +
+    "<div style='display:flex;justify-content:space-between;font-size:24px;font-weight:700;margin:10px 0 0'><span>À facturer</span><span>" + eur(panTotal()) + "</span></div>" + regHTML() +
+    "<div id='pmsg' style='font-size:13px;color:var(--warn);margin-top:8px'>Choisis le règlement : espèces ou carte.</div>", () => {}, "Valider");
+  $("myes").disabled = true;
+  $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (!r) return; VREG = r.dataset.reg; regMaj(); $("myes").disabled = false; $("pmsg").style.color = "var(--mut)"; $("pmsg").textContent = "Réglé " + (VREG === "C" ? "par carte" : "en espèces") + "."; };
+  const close = () => { $("modal").classList.add("hide"); $("mtxt").onclick = null; $("myes").disabled = false; };
+  $("mno").onclick = close;
+  $("myes").onclick = () => {
+    if (!VREG) return; close();
+    for (const l of PAN) {
+      if (l.k === "d") offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_libelle: l.libelle, p_mode: VREG } });
+      else offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: l.pid, p_fmt: l.fmt, p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_mode: VREG } });
+      if (l.c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: VREG, p_qte: l.c, p_prix: l.cp } });
+    }
+    PAN = []; panSave(); renderCaisse();
+  };
 }
