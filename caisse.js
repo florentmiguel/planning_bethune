@@ -131,7 +131,8 @@ function caiData() {
   d.billets = d.billets || {}; d.pieces = d.pieces || {}; d.rouleaux = d.rouleaux || {}; d.cb = d.cb || []; d.cheques = d.cheques || []; d.stock = d.stock || {};
   d.frais = d.frais || []; d.remise = d.remise || { billets: {}, a: "" }; d.remise.billets = d.remise.billets || {};
   // fond du matin : prérempli avec ce qui a été laissé la veille (pièces, rouleaux, billets laissés)
-  if (!d.fondD) { const lv = laisseVeille(CDAY); d.fondD = lv ? JSON.parse(JSON.stringify(lv.detail)) : { billets: {}, pieces: {}, rouleaux: {} }; }
+  // tant que personne n'a recompté ni validé le fond, il suit ce qui a été laissé la veille (même si la veille est saisie après)
+  if (!d.fondV && !d.fondEdit) { const lv = laisseVeille(CDAY); d.fondD = lv ? JSON.parse(JSON.stringify(lv.detail)) : (d.fondD || { billets: {}, pieces: {}, rouleaux: {} }); }
   for (const p of CAI.produits) {
     const st = d.stock[p.id] = d.stock[p.id] || {};
   }
@@ -218,7 +219,7 @@ function caiInit() {
     const t = e.target;
     if (t.dataset.tarif) return;
     if (!CD || CD.cloture) return; const d = CD.d;
-    if (t.dataset.cnt) { const [g, v] = t.dataset.cnt.split("|"); G(d, g)[v] = Math.max(0, parseInt(t.value) || 0); }
+    if (t.dataset.cnt) { const [g, v] = t.dataset.cnt.split("|"); G(d, g)[v] = Math.max(0, parseInt(t.value) || 0); if (g.startsWith("fondD")) d.fondEdit = true; }
     else if (t.dataset.stk) { const [pid, f] = t.dataset.stk.split("|"), v = parseFloat(String(t.value).replace(",", ".")); d.stock[pid][f] = t.value.trim() === "" ? "" : Math.max(0, r1(isNaN(v) ? 0 : v)); }
     else if (t.hasAttribute("data-fond")) d.fond = parseEur(t.value);
     else return;
@@ -232,7 +233,7 @@ function caiInit() {
     if (b.dataset.cm) { CMODE = b.dataset.cm; ls.set("ptg-cmode", CMODE); return renderCaisse(); }
     if (venClick(b)) return;
     if (!CD) return; const d = CD.d;
-    if (b.dataset.st) { const [g, v, s] = b.dataset.st.split("|"), o = G(d, g); o[v] = Math.max(0, (+o[v] || 0) + (+s)); const i = el.querySelector("[data-cnt='" + g + "|" + v + "']"); i.value = o[v] || ""; caiTotals(); caiSave(); }
+    if (b.dataset.st) { const [g, v, s] = b.dataset.st.split("|"), o = G(d, g); if (g.startsWith("fondD")) d.fondEdit = true; o[v] = Math.max(0, (+o[v] || 0) + (+s)); const i = el.querySelector("[data-cnt='" + g + "|" + v + "']"); i.value = o[v] || ""; caiTotals(); caiSave(); }
     else if (b.dataset.add) { const k = b.dataset.add, i = el.querySelector("[data-new='" + k + "']"), v = parseEur(i.value); if (!v) { i.focus(); return; } d[k].push(v); i.value = ""; caiSave(); renderCaisse(); }
     else if (b.dataset.rm) { const [k, i] = b.dataset.rm.split("|"); confirmBox("Retirer ce montant (" + eur(d[k][i]) + ") ?", () => { d[k].splice(+i, 1); caiSave(); renderCaisse(); }); }
     else if (b.id === "cvalid") { const k = caiCalc(d, CAI.produits, CD.iso); confirmBox("Valider la journée du <b>" + rowByIso(CD.iso).label + "</b> ?<br><span style='font-size:15px'>CA caisse " + eur(k.ca) + (k.nVen ? " · écart " + (k.ecartVen > 0 ? "+" : "") + eur(k.ecartVen) + " / compteur" : "") + "</span><br><span style='font-size:14px;color:var(--mut)'>Les ventes du compteur seront aussi verrouillées.</span><br><span style='font-size:14px;color:var(--mut)'>Elle ne sera plus modifiable, sauf par l'administrateur.</span>", () => caiSave(true), "Valider"); }
@@ -727,7 +728,7 @@ function espInit() {
       if (!t) return infoBox("Le fond est vide : saisis les billets, pièces et rouleaux.", true);
       confirmBox("Valider le fond de caisse ?<br><b>" + eur(t) + "</b>" + (lv ? "<br><span style='font-size:15px;color:" + (ec ? "var(--warn)" : "var(--mut)") + "'>Laissé la veille : " + eur(lv.total) + " · écart " + (ec > 0 ? "+" : "") + eur(ec) + "</span>" : "") + "<br><span style='font-size:15px;color:var(--mut)'>Validé au nom de " + escH(WHO ? WHO.nom : "") + ".</span>", ok, "Valider");
     }
-    if (b.dataset.fdev !== undefined) confirmBox("Recompter le fond ?<br><span style='font-size:15px;color:var(--mut)'>La validation de " + escH(d.fondV.par) + " sera retirée ; il faudra revalider.</span>", () => { delete d.fondV; caiSave(); renderCaisse(); }, "Recompter");
+    if (b.dataset.fdev !== undefined) confirmBox("Recompter le fond ?<br><span style='font-size:15px;color:var(--mut)'>La validation de " + escH(d.fondV.par) + " sera retirée ; il faudra revalider.</span>", () => { delete d.fondV; d.fondEdit = true; caiSave(); renderCaisse(); }, "Recompter");
     if (b.dataset.fadd !== undefined) {
       const v = k => { const i = el.querySelector("[data-fr='" + k + "']"); return i ? i.value.trim() : ""; }, m = parseEur(v("m"));
       if (!m || m <= 0) return infoBox("Indique le montant de la note de frais.", true);
