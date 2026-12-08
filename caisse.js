@@ -150,7 +150,15 @@ function caiData() {
   CD = { iso: CDAY, d, cloture: !!(j && j.cloture), par: j && j.par, maj: j && j.maj };
   return CD;
 }
+// Redessiner la caisse sans faire remonter les colonnes : on garde la position de défilement
+// de la colonne de droite (journal, panier…) et de la page.
 function renderCaisse() {
+  const el = $("caisse"), avant = el ? el.querySelector(".vside") : null, t = avant ? avant.scrollTop : 0, wy = window.scrollY;
+  renderCaisse0();
+  const apres = el ? el.querySelector(".vside") : null; if (apres && t) apres.scrollTop = t;
+  if (Math.abs(window.scrollY - wy) > 2) window.scrollTo(0, wy);
+}
+function renderCaisse0() {
   const el = $("caisse"); if (!PER()) { el.innerHTML = "<div class='card'>Aucun événement.</div>"; return; }
   if (!CAI || CAI.evt !== EVT) { el.innerHTML = "<div class='card'>Chargement…</div>"; return loadCaisse(); }
   const ae = document.activeElement;
