@@ -35,6 +35,9 @@ function venAgg(iso) {
       continue;
     }
     if (v[1] !== iso) continue;
+    if (v[3] === "T") { // paiement partagé : v[6] réglé dans le mode v[10] au lieu de l'autre ; ni CA ni stock
+      const x = v[6], m = v[10] === "C" ? "C" : "E"; r.reg[m] += x; r.reg[m === "E" ? "C" : "E"] -= x; r.part = (r.part || 0) + 1; continue;
+    }
     if (v[3] === "D") { // article divers (coffrets…) : compté dans le CA, pas dans le stock
       const m = v[5] * v[6], k = (v[13] || "Article divers") + "|" + v[4], L = r.div.l[k] = r.div.l[k] || { q: 0, m: 0 };
       L.q += v[5]; L.m += m; r.div.m += m; r.div.n += v[5]; r.m += m; r.n++; if (v[4] === "B") r.mB += m; else r.mE += m; r.reg[v[10] || "X"] += m; continue;
@@ -305,6 +308,7 @@ function caiExport() {
     { name: "Journal", widths: [24, 8, 30, 12, 8, 12, 12, 12, 16], rows: [[{ v: "Journal des saisies — " + PER().libelle, s: "title" }], [], ["Date", "Heure", "Saisie", "Lieu", "Qté", "Prix unit.", "Montant", "Règlement", "Saisi par"].map(H)].concat(
       (CAI.ventes || []).slice().sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : String(a[9]).localeCompare(String(b[9]))).map(v => {
         const p = CAI.produits.find(x => x.id === v[2]), sg = v[3] === "R" ? -1 : 1;
+        if (v[3] === "T") return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T((v[13] || "Paiement partagé") + " — " + eurIn(v[6]).replace(".", ",") + " € en " + (v[10] === "C" ? "carte" : "espèces")), T(""), T(""), T(""), T(""), T("partagé"), T(v[7] || "")];
         const quoi = v[3] === "D" ? (v[13] || "Article divers") + " (divers)" : v[3] === "P" ? "Caution prise" : v[3] === "R" ? "Caution rendue" : (p ? p.nom : "?") + (v[3] === "C" ? " · coupe" : isArt(p) ? "" : " · bouteille");
         return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T(quoi), T(isCau(v) ? "" : v[4] === "B" ? "bar" : "à emporter"), { v: sg * v[5], s: "int" }, { v: v[6] / 100, s: "eur" }, { v: sg * v[5] * v[6] / 100, s: "eur" }, T(v[10] === "C" ? "carte" : v[10] === "E" ? "espèces" : ""), T(v[7] || "")];
       })) },
@@ -338,7 +342,7 @@ function venHTML(iso, ro) {
   const tilesHTML = "<div class='vgroups'>" + groupes.map(g => "<div class='vgrp' style='--span:" + g[2] + "'><div class='vgrid'>" + g[1].join("") + "</div></div>").join("") + "</div>";
   const mine = (CAI.ventes || []).filter(v => v[1] === iso && (v[8] || adm)), jour = (CAI.ventes || []).filter(v => v[1] === iso);
   const last = mine[mine.length - 1], P = id => CAI.produits.find(p => p.id === id) || { nom: "?" };
-  const lbl = v => v[3] === "D" ? v[5] + " × " + escH(v[13] || "Article divers") + (v[4] === "B" ? " · bar" : " · à emporter") : isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
+  const lbl = v => v[3] === "T" ? "Paiement partagé : " + eur(v[6]) + " en " + (v[10] === "C" ? "carte" : "espèces") + " <small style='color:var(--mut)'>(" + escH(v[13] || "") + ")</small>" : v[3] === "D" ? v[5] + " × " + escH(v[13] || "Article divers") + (v[4] === "B" ? " · bar" : " · à emporter") : isCau(v) ? v[5] + " caution" + (v[5] > 1 ? "s" : "") + " " + (v[3] === "P" ? "prise" : "rendue") + (v[5] > 1 ? "s" : "") + " · " + (v[10] === "C" ? "CB" : "espèces")
     : artById(v[2]) ? v[5] + " × " + escH(P(v[2]).nom) + (v[4] === "B" ? " · bar" : " · à emporter")
     : v[5] + " " + (v[3] === "C" ? "coupe" : "btl") + (v[5] > 1 ? "s" : "") + " " + escH(P(v[2]).nom) + (v[3] === "B" ? (v[4] === "B" ? " · bar" : " · à emporter") : "") + (v[10] ? " · " + (v[10] === "C" ? "carte" : "espèces") : "");
   const sgn = v => v[3] === "R" ? "−" : "+", c = va.cau, cpr = CAI.caution;
@@ -569,7 +573,7 @@ const jm = iso => iso ? iso.slice(8, 10) + "/" + iso.slice(5, 7) : "";
 function rejHTML(r, i) {
   if (r.k !== "add") return "<div style='margin-top:6px;font-size:14px'>" + (r.k === "del" ? "Annulation" : "Comptage du " + jm(r.iso)) + " — " + escH(r.erreur) + "</div>";
   const a = r.args, cau = r.fn === "ptg_caution_add", p = cau ? null : ((CAI && CAI.produits) || []).find(x => x.id === a.p_pid);
-  const quoi = a.p_fmt === "D" ? a.p_qte + " × " + escH(a.p_libelle || "Article divers") + (a.p_lieu === "B" ? " · bar" : " · à emporter") : cau ? a.p_qte + " caution(s) " + (a.p_sens === "P" ? "prise(s)" : "rendue(s)") + " · " + (a.p_mode === "C" ? "CB" : "espèces")
+  const quoi = a.p_fmt === "T" ? "Paiement partagé : " + eur(a.p_prix) + " en " + (a.p_mode === "C" ? "carte" : "espèces") : a.p_fmt === "D" ? a.p_qte + " × " + escH(a.p_libelle || "Article divers") + (a.p_lieu === "B" ? " · bar" : " · à emporter") : cau ? a.p_qte + " caution(s) " + (a.p_sens === "P" ? "prise(s)" : "rendue(s)") + " · " + (a.p_mode === "C" ? "CB" : "espèces")
     : a.p_qte + " " + (a.p_fmt === "C" ? "coupe(s)" : isArt(p) ? "×" : "btl") + " " + escH(p ? p.nom : "?") + (a.p_fmt === "B" ? (a.p_lieu === "B" ? " · bar" : " · à emporter") : "");
   const dl = new Date(r.at), jour = isoOf(dl), h = String(dl.getHours()).padStart(2, "0") + ":" + String(dl.getMinutes()).padStart(2, "0");
   return "<div style='margin-top:8px;font-size:14px;line-height:1.4'>Jour <b>" + jm(a.p_iso) + "</b> · " + quoi + " · " + eur(a.p_qte * (a.p_prix || 0)) +
@@ -854,21 +858,48 @@ function panHTML(ro) {
 }
 function panValider(iso) {
   if (!PAN.length) return; VREG = null;
+  const tot = panTotal(), champ = (id, lab) => "<label style='display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px'><span style='font-size:17px'>" + lab + "</span><input id='" + id + "' inputmode='decimal' placeholder='0,00' style='width:140px;font:inherit;font-size:22px;text-align:right;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)'></label>";
   confirmBox("<b>Valider le panier</b><div style='text-align:left;margin-top:8px'>" +
     PAN.map(l => "<div style='display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)'><span>" + panNom(l) + (l.c ? " <small style='color:var(--mut)'>+ " + l.c + " caution" + (l.c > 1 ? "s" : "") + "</small>" : "") + "</span><b>" + eur(panLigne(l)) + "</b></div>").join("") + "</div>" +
-    "<div style='display:flex;justify-content:space-between;font-size:24px;font-weight:700;margin:10px 0 0'><span>À facturer</span><span>" + eur(panTotal()) + "</span></div>" + regHTML() +
-    "<div id='pmsg' style='font-size:13px;color:var(--warn);margin-top:8px'>Choisis le règlement : espèces ou carte.</div>", () => {}, "Valider");
+    "<div style='display:flex;justify-content:space-between;font-size:24px;font-weight:700;margin:10px 0 0'><span>À facturer</span><span>" + eur(tot) + "</span></div>" +
+    "<div id='pboutons' style='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px'>" + [["E", "Espèces"], ["C", "Carte"]].map(([k, t]) => "<button data-reg='" + k + "' class='regb'>" + t + "</button>").join("") + "</div>" +
+    "<label style='display:flex;align-items:center;gap:10px;margin-top:12px;font-size:17px;text-align:left'><input type='checkbox' id='ppart' style='width:26px;height:26px'> Paiement partiel (espèces + carte)</label>" +
+    "<div id='pmix' style='display:none;text-align:left'>" + champ("pesp", "Espèces") + champ("pcb", "Carte") + "</div>" +
+    "<div id='pmsg' style='font-size:13px;color:var(--warn);margin-top:8px'>Choisis le règlement.</div>", () => {}, "Valider");
   $("myes").disabled = true;
-  $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (!r) return; VREG = r.dataset.reg; regMaj(); $("myes").disabled = false; $("pmsg").style.color = "var(--mut)"; $("pmsg").textContent = "Réglé " + (VREG === "C" ? "par carte" : "en espèces") + "."; };
-  const close = () => { $("modal").classList.add("hide"); $("mtxt").onclick = null; $("myes").disabled = false; };
+  let dernier = null; // dernier montant tapé : l'autre se complète tout seul
+  const v = id => parseEur($(id).value || "") || 0;
+  const maj = () => {
+    const part = $("ppart").checked; $("pmix").style.display = part ? "" : "none"; $("pboutons").style.display = part ? "none" : "grid";
+    let ok = false, msg;
+    if (part) {
+      const e = v("pesp"), c = v("pcb"), reste = tot - e - c;
+      ok = e > 0 && c > 0 && Math.abs(reste) < 1;
+      msg = ok ? eur(e) + " en espèces + " + eur(c) + " par carte." : Math.abs(reste) >= 1 ? (reste > 0 ? "Reste à répartir : " + eur(reste) : "Trop saisi : " + eur(-reste)) : "Saisis les deux montants.";
+    } else { regMaj(); ok = !!VREG; msg = VREG ? "Réglé " + (VREG === "C" ? "par carte" : "en espèces") + "." : "Choisis le règlement."; }
+    $("myes").disabled = !ok; $("pmsg").style.color = ok ? "var(--mut)" : "var(--warn)"; $("pmsg").textContent = msg;
+  };
+  $("mtxt").onclick = e => { const r = e.target.closest("[data-reg]"); if (!r) return; VREG = r.dataset.reg; maj(); };
+  $("mtxt").oninput = e => {
+    const id = e.target.id;
+    if (id === "ppart") { if (e.target.checked) setTimeout(() => $("pesp").focus(), 50); }
+    if (id === "pesp" || id === "pcb") { dernier = id; const autre = id === "pesp" ? "pcb" : "pesp", r = tot - v(id); $(autre).value = v(id) > 0 && r > 0 ? eurIn(r) : ""; }
+    maj();
+  };
+  $("ppart").onchange = () => { if ($("ppart").checked) setTimeout(() => $("pesp").focus(), 50); maj(); };
+  selTout(["pesp", "pcb"]);
+  const close = () => { $("modal").classList.add("hide"); $("mtxt").onclick = null; $("mtxt").oninput = null; $("myes").disabled = false; };
   $("mno").onclick = close;
   $("myes").onclick = () => {
-    if (!VREG) return; close();
+    const part = $("ppart").checked, e = v("pesp"), c = v("pcb");
+    if (part ? !(e > 0 && c > 0 && Math.abs(tot - e - c) < 1) : !VREG) return; close();
+    const mode = part ? "C" : VREG; // paiement partiel : tout en carte, puis la part espèces transférée
     for (const l of PAN) {
-      if (l.k === "d") offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_libelle: l.libelle, p_mode: VREG } });
-      else offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: l.pid, p_fmt: l.fmt, p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_mode: VREG } });
-      if (l.c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: VREG, p_qte: l.c, p_prix: l.cp } });
+      if (l.k === "d") offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_libelle: l.libelle, p_mode: mode } });
+      else offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: l.pid, p_fmt: l.fmt, p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_mode: mode } });
+      if (l.c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: mode, p_qte: l.c, p_prix: l.cp } });
     }
+    if (part) offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "T", p_lieu: "B", p_qte: 1, p_prix: e, p_mode: "E", p_libelle: "panier de " + eurIn(tot) + " € : " + eurIn(e) + " € espèces + " + eurIn(c) + " € carte" } });
     PAN = []; panSave(); renderCaisse();
   };
 }
