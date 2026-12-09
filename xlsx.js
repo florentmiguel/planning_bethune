@@ -145,16 +145,16 @@ function buildPlanningXlsx(recs, periode, persons) {
 }
 
 // Classeur simple à plusieurs feuilles (journal de caisse…) : sheets = [{ name, widths, rows: [[{ v, s }]] }]
-// styles : title, hdr, txt, eur, int, tot, totEur, totInt
+// styles : title, hdr, txt, eur, int, tot, totEur, totInt, dec (2 décimales)
 function buildTableXlsx(sheets) {
-  const SI = { title: 1, hdr: 2, txt: 3, eur: 4, int: 5, tot: 6, totEur: 7, totInt: 8 };
+  const SI = { title: 1, hdr: 2, txt: 3, eur: 4, int: 5, tot: 6, totEur: 7, totInt: 8, dec: 9 };
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
     '<numFmts count="1"><numFmt numFmtId="166" formatCode="#,##0.00&quot; €&quot;"/></numFmts>' +
     '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF17324D"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
     '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF334E68"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF0CE"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9">' +
-    [[0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 1], [0, 0, 0, 1], [166, 0, 0, 1], [1, 0, 0, 1], [0, 3, 3, 1], [166, 3, 3, 1], [1, 3, 3, 1]]
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10">' +
+    [[0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 1], [0, 0, 0, 1], [166, 0, 0, 1], [1, 0, 0, 1], [0, 3, 3, 1], [166, 3, 3, 1], [1, 3, 3, 1], [2, 0, 0, 1]]
       .map(([n, f, l, b]) => '<xf numFmtId="' + n + '" fontId="' + f + '" fillId="' + l + '" borderId="' + b + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>').join("") +
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', nsr = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';

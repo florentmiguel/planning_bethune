@@ -50,6 +50,23 @@ function venAgg(iso) {
   return r;
 }
 const fmtEq = n => (Math.round(n * 10) / 10).toString().replace(".", ",");
+// Paiement partagé : chaque ligne du panier est répartie entre espèces et carte au prorata des deux montants.
+// rows = lignes d'un même panier (même v[14]), part espèces (T) comprise. Montants en centimes, arrondis pour retomber pile.
+const fmtQ = n => Number.isInteger(n) ? String(n) : (Math.round(n * 100) / 100).toString().replace(".", ",");
+const modeTxt = m => m === "C" ? "carte" : "espèces";
+function partParts(rows) {
+  const t = (rows || []).find(v => v[3] === "T"), art = (rows || []).filter(v => v[3] !== "T");
+  if (!t || !art.length) return null;
+  const tot = art.reduce((s, v) => s + v[5] * v[6], 0); if (!tot) return null;
+  const e = t[10] === "E" ? t[6] : tot - t[6]; let reste = e; const lignes = [];
+  art.forEach((v, i) => {
+    const m = v[5] * v[6], me = i === art.length - 1 ? reste : Math.round(m * e / tot), f = me / m; reste -= me;
+    lignes.push({ v, mode: "E", q: v[5] * f, m: me }, { v, mode: "C", q: v[5] * (1 - f), m: m - me });
+  });
+  return { t, e, c: tot - e, tot, lignes: lignes.filter(x => x.m) };
+}
+// Regroupe les saisies d'une liste par panier partagé : { grp: rows }
+function partGroups(list) { const g = {}; for (const v of list) if (v[14]) (g[v[14]] = g[v[14]] || []).push(v); return g; }
 
 // Calculs d'une journée
 function caiCalc(d, produits, iso) {
@@ -314,8 +331,14 @@ function caiExport() {
     { name: "Frais", widths: [28, 30, 14, 22, 18, 14], rows: [[{ v: "Notes de frais — " + PER().libelle, s: "title" }], [], ["Date", "Motif", "Montant", "Type", "Qui", "N° ticket"].map(H)].concat(
       DAYS.flatMap(x => ((jourData(x.iso) || {}).frais || []).map(f => [T(x.label), T(f.motif || ""), { v: f.m / 100, s: "eur" }, T(f.k === "caisse" ? "Payé avec la caisse" : f.k === "avance" ? (avances().some(a => a.id === f.id && a.rembIso) ? "Avance remboursée" : "Avance à rembourser") : "Remboursement d'avance"), T(f.par || ""), T(f.ticket || "")]))) },
     { name: "Journal", widths: [24, 8, 30, 12, 8, 12, 12, 12, 16], rows: [[{ v: "Journal des saisies — " + PER().libelle, s: "title" }], [], ["Date", "Heure", "Saisie", "Lieu", "Qté", "Prix unit.", "Montant", "Règlement", "Saisi par"].map(H)].concat(
-      (CAI.ventes || []).slice().sort((a, b) => a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : String(a[9]).localeCompare(String(b[9]))).map(v => {
-        const p = CAI.produits.find(x => x.id === v[2]), sg = v[3] === "R" ? -1 : 1;
+      (() => { const GP = partGroups(CAI.ventes || []), PP = {}; for (const k in GP) PP[k] = partParts(GP[k]);
+        // panier partagé : la part espèces (T) disparaît, chaque article est réparti en deux lignes espèces / carte
+        return (CAI.ventes || []).flatMap(v => { const g = v[14] && PP[v[14]]; if (!g) return [{ v }]; if (v[3] === "T") return [];
+          return g.lignes.filter(x => x.v === v).map(x => ({ v, x })); }); })()
+      .sort((a, b) => a.v[1] < b.v[1] ? -1 : a.v[1] > b.v[1] ? 1 : String(a.v[9]).localeCompare(String(b.v[9]))).map(({ v, x }) => {
+        const p = CAI.produits.find(y => y.id === v[2]), sg = v[3] === "R" ? -1 : 1;
+        if (x) { const quoi = v[3] === "D" ? (v[13] || "Article divers") + " (divers)" : v[3] === "P" ? "Caution prise" : (p ? p.nom : "?") + (v[3] === "C" ? " · coupe" : isArt(p) ? "" : " · bouteille");
+          return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T(quoi), T(isCau(v) ? "" : v[4] === "B" ? "bar" : "à emporter"), { v: Math.round(x.q * 100) / 100, s: "dec" }, { v: v[6] / 100, s: "eur" }, { v: x.m / 100, s: "eur" }, T(modeTxt(x.mode) + " (partagé)"), T(v[7] || "")]; }
         if (v[3] === "T") return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T((v[13] || "Paiement partagé") + " — " + eurIn(v[6]).replace(".", ",") + " € en " + (v[10] === "C" ? "carte" : "espèces")), T(""), T(""), T(""), T(""), T("partagé"), T(v[7] || "")];
         const quoi = v[3] === "D" ? (v[13] || "Article divers") + " (divers)" : v[3] === "P" ? "Caution prise" : v[3] === "R" ? "Caution rendue" : (p ? p.nom : "?") + (v[3] === "C" ? " · coupe" : isArt(p) ? "" : " · bouteille");
         return [T(rowByIso(v[1]) ? rowByIso(v[1]).label : v[1]), T(v[9] || ""), T(quoi), T(isCau(v) ? "" : v[4] === "B" ? "bar" : "à emporter"), { v: sg * v[5], s: "int" }, { v: v[6] / 100, s: "eur" }, { v: sg * v[5] * v[6] / 100, s: "eur" }, T(v[10] === "C" ? "carte" : v[10] === "E" ? "espèces" : ""), T(v[7] || "")];
@@ -354,6 +377,18 @@ function venHTML(iso, ro) {
     : artById(v[2]) ? v[5] + " × " + escH(P(v[2]).nom) + (v[4] === "B" ? " · bar" : " · à emporter")
     : v[5] + " " + (v[3] === "C" ? "coupe" : "btl") + (v[5] > 1 ? "s" : "") + " " + escH(P(v[2]).nom) + (v[3] === "B" ? (v[4] === "B" ? " · bar" : " · à emporter") : "") + (v[10] ? " · " + (v[10] === "C" ? "carte" : "espèces") : "");
   const sgn = v => v[3] === "R" ? "−" : "+", c = va.cau, cpr = CAI.caution;
+  // Journal : un panier à paiement partagé forme un bloc ; chaque article y apparaît en deux lignes (part espèces, part carte)
+  const GP = partGroups(jour), PP = {}; for (const k in GP) PP[k] = partParts(GP[k]);
+  const splitLbl = x => { const w = x.v.slice(); w[5] = fmtQ(x.q); w[10] = isCau(w) ? x.mode : null; return (isCau(w) ? "+" : "") + lbl(w) + (isCau(w) ? "" : " · " + modeTxt(x.mode)); };
+  const delBtn = v => ro || !(v[8] || adm) ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>";
+  const jourHTML = () => { const vu = new Set(); return jour.slice().reverse().map(v => {
+    const g = v[14] && PP[v[14]];
+    if (!g) return "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (!v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + delBtn(v) + "</div>";
+    if (vu.has(v[14])) return ""; vu.add(v[14]);
+    return "<div class='li vgp'><span>" + g.t[9] + " · <b>Paiement partagé</b> <small style='color:var(--mut)'>" + eur(g.e) + " espèces + " + eur(g.c) + " carte</small>" + (!g.t[8] ? " <small>(" + escH(g.t[7]) + ")</small>" : "") + "</span><b>" + eur(g.tot) + "</b>" + delBtn(g.t) + "</div>" +
+      g.lignes.map(x => "<div class='li vsub'><span>" + splitLbl(x) + "</span><b>" + eur(x.m) + "</b></div>").join("");
+  }).join(""); };
+  const lastP = last && last[14] && PP[last[14]];
   const cauCard = "<div class='card cai'><div class='ch'><b>Caution verres</b><small style='color:var(--mut)'>" + (cpr ? eur(cpr) + " par verre" : "montant à définir") + "</small></div>" +
     "<div class='vgrid' style='margin-top:4px'>" + [["P", "Caution prise", c.nP], ["R", "Caution rendue", c.nR]].map(([k, t, n]) =>
       "<button class='vt' data-vc='" + k + "'" + dis + (cpr ? "" : " style='opacity:.5'") + ">" + (n ? "<span class='vn'>" + n + "</span>" : "") + "<b>" + t + "</b><small>espèces ou CB</small><span class='vp'>" + (k === "R" ? "−" : "+") + (cpr ? eur(cpr) : "?") + "</span></button>").join("") + "</div>" +
@@ -366,7 +401,7 @@ function venHTML(iso, ro) {
     "<div class='vlay'><div class='vmain'>" +
     "<div class='card cai'><div class='lieu'><button data-vl='B' class='" + (VLIEU === "B" ? "on" : "") + "'>Bar</button><button data-vl='E' class='" + (VLIEU === "E" ? "on" : "") + "'>À emporter</button></div>" +
     tilesHTML + "</div></div><div class='vside'>" + panHTML(ro) +
-    "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
+    "<div class='card cai'><div class='li' style='border:0'><span id='vlast'>" + (lastP ? "<b>Paiement partagé</b> · " + eur(lastP.tot) + " <small style='color:var(--mut)'>(" + eur(lastP.e) + " espèces + " + eur(lastP.c) + " carte)</small>" : last ? "<b>" + sgn(last) + lbl(last) + "</b> · " + eur(last[5] * last[6]) : "<span style='color:var(--mut)'>Touche un article, saisis la quantité, valide.</span>") + "</span>" +
       (last && !ro ? "<button class='lnk' data-vun='" + last[0] + "'>Annuler</button>" : "") + "</div></div>" + cauCard +
     "<div class='card cai'><div class='ch'><b>Ventes du jour</b><b>" + eur(va.m + c.P - c.R) + "</b></div>" +
       "<div class='li'><span>Bar</span><b>" + eur(va.mB) + "</b></div><div class='li'><span>À emporter</span><b>" + eur(va.mE) + "</b></div>" +
@@ -378,7 +413,7 @@ function venHTML(iso, ro) {
     offStatusHTML() +
     (jour.length ? "<details class='card cai fold' id='vlist'" + (VOPEN.vlist ? " open" : "") + "><summary><b>Journal des saisies du jour</b><small>" + jour.length + " saisie" + (jour.length > 1 ? "s" : "") + "</small></summary>" +
       "<div style='font-size:12px;color:var(--mut);margin-bottom:4px'>Toutes les saisies, la plus récente en haut. Journal complet de l'événement : export Excel (Comptage du soir), feuille « Journal ».</div>" +
-      jour.slice().reverse().map(v => "<div class='li'><span>" + v[9] + " · " + (isCau(v) ? sgn(v) : "") + lbl(v) + (!v[8] ? " <small>(" + escH(v[7]) + ")</small>" : "") + "</span><b>" + eur(v[5] * v[6]) + "</b>" + (ro || !(v[8] || adm) ? "" : "<button class='clr' data-vdel='" + v[0] + "'>×</button>") + "</div>").join("") + "</details>" : "") +
+      jourHTML() + "</details>" : "") +
     (adm ? "<details class='card cai fold' id='vtarifs'" + (VOPEN.vtarifs ? " open" : "") + "><summary><b>Tarifs de cet événement</b><small>admin</small></summary>" +
       "<div style='font-size:13px;color:var(--mut)'>Prix en €. Bouteille bar vide = prix général du produit ; bouteille à emporter vide = prix bar. " + COUPES + " coupes par bouteille.</div>" +
       "<div class='li' style='font-size:12px;color:var(--mut)'><span style='flex:1'></span><span class='tcol'>Btl bar</span><span class='tcol'>Btl emp.</span><span class='tcol'>Coupe</span></div>" +
@@ -439,6 +474,8 @@ function venClick(b) {
   if (d.vun || d.vdel) {
     const raw = d.vun || d.vdel, id = /^\d+$/.test(raw) ? +raw : raw, v = CAI.ventes.find(x => x[0] === id); if (!v) return true;
     const go = () => { offDel(v); renderCaisse(); };
+    const G = v[14] ? CAI.ventes.filter(x => x[14] === v[14]) : null, gp = G && partParts(G);
+    if (gp) return confirmBox("Annuler tout le panier à paiement partagé ?<br><b>" + eur(gp.tot) + "</b> · " + eur(gp.e) + " espèces + " + eur(gp.c) + " carte<br><span style='font-size:15px;color:var(--mut)'>Les articles et la répartition sont annulés ensemble.</span>", go, "Annuler le panier"), true;
     if (d.vun) go(); else confirmBox("Annuler cette saisie ?<br><b>" + v[5] + " × " + (isCau(v) ? "caution " + (v[3] === "P" ? "prise" : "rendue") : (v[3] === "D" ? escH(v[13] || "Article divers") : escH((CAI.produits.find(p => p.id === v[2]) || {}).nom || "?"))) + "</b> · " + eur(v[5] * v[6]), go, "Annuler la saisie");
     return true;
   }
@@ -500,8 +537,8 @@ function offSnap() { if (CAI && CAI.evt) offPut("ptg-cai-" + CAI.evt, CAI); }
 function offRowFrom(op) {
   const a = op.args, now = new Date(), hh = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
   return op.fn === "ptg_caution_add"
-    ? [op.cid, a.p_iso, null, a.p_sens, "B", a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode, op.cid, 1]
-    : [op.cid, a.p_iso, a.p_pid, a.p_fmt, a.p_lieu, a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode || null, op.cid, 1, a.p_libelle || null];
+    ? [op.cid, a.p_iso, null, a.p_sens, "B", a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode, op.cid, 1, null, a.p_grp || null]
+    : [op.cid, a.p_iso, a.p_pid, a.p_fmt, a.p_lieu, a.p_qte, a.p_prix, WHO ? WHO.nom : "", true, hh, a.p_mode || null, op.cid, 1, a.p_libelle || null, a.p_grp || null];
 }
 // Recolle les saisies pas encore envoyées sur les données reçues de la base
 function offMerge() {
@@ -520,11 +557,15 @@ function offAdd(o) {
   OFF.q.push(op); CAI.ventes.push(op.row); offPersist(); offSnap(); offFlush();
 }
 function offDel(v) {
-  CAI.ventes = CAI.ventes.filter(x => x !== v);
-  if (v[12]) { // pas encore envoyée : on la retire simplement de la file
-    const i = OFF.q.findIndex(o => o.k === "add" && o.cid === v[11]);
-    if (i >= 0) OFF.q.splice(i, 1); else OFF.q.push({ k: "del", evt: EVT, cid: v[11] }); // en cours d'envoi : annulée après
-  } else OFF.q.push({ k: "del", evt: EVT, id: v[0] });
+  // panier à paiement partagé : toutes ses lignes partent ensemble (la base annule tout le panier à partir d'une seule)
+  const rows = v[14] ? CAI.ventes.filter(x => x[14] === v[14]) : [v]; let envoye = false;
+  CAI.ventes = CAI.ventes.filter(x => !rows.includes(x));
+  for (const r of rows) {
+    if (r[12]) { // pas encore envoyée : on la retire simplement de la file
+      const i = OFF.q.findIndex(o => o.k === "add" && o.cid === r[11]);
+      if (i >= 0 && !(OFF.busy && i === 0)) OFF.q.splice(i, 1); else OFF.q.push({ k: "del", evt: EVT, cid: r[11] }); // en cours d'envoi : annulée après
+    } else if (!envoye) { OFF.q.push({ k: "del", evt: EVT, id: r[0] }); envoye = true; }
+  }
   offPersist(); offSnap(); offFlush();
 }
 function offSave(iso, data, cloture) {
@@ -850,6 +891,7 @@ function selTout(ids) {
 
 // ===================== Panier : plusieurs articles validés en une fois, avec un seul règlement =====================
 // Ligne : { k: "p" (produit) | "d" (article divers), pid, nom | libelle, fmt, lieu, q, c (cautions), pr, cp }
+let PANLAST = null; // dernier panier validé (détection de doublon)
 let PAN = (() => { try { return JSON.parse(localStorage.getItem("ptg-panier") || "[]"); } catch (e) { return []; } })();
 function panSave() { try { localStorage.setItem("ptg-panier", JSON.stringify(PAN)); } catch (e) {} }
 const panLigne = l => l.q * l.pr + (l.c || 0) * (l.cp || 0);
@@ -902,13 +944,21 @@ function panValider(iso) {
     const part = $("ppart").checked, e = v("pesp"), c = v("pcb");
     if (part ? !(e > 0 && c > 0 && Math.abs(tot - e - c) < 1) : !VREG) return; close();
     const mode = part ? "C" : VREG; // paiement partiel : tout en carte, puis la part espèces transférée
-    for (const l of PAN) {
-      if (l.k === "d") offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_libelle: l.libelle, p_mode: mode } });
-      else offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: l.pid, p_fmt: l.fmt, p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_mode: mode } });
-      if (l.c > 0) offAdd({ fn: "ptg_caution_add", args: { p_iso: iso, p_sens: "P", p_mode: mode, p_qte: l.c, p_prix: l.cp } });
-    }
-    if (part) offAdd({ fn: "ptg_vente_add", args: { p_iso: iso, p_pid: null, p_fmt: "T", p_lieu: "B", p_qte: 1, p_prix: e, p_mode: "E", p_libelle: "panier de " + eurIn(tot) + " € : " + eurIn(e) + " € espèces + " + eurIn(c) + " € carte" } });
-    PAN = []; panSave(); renderCaisse();
+    const g = part ? { p_grp: uuid() } : {}; // même identifiant pour tout le panier partagé : annulé d'un bloc
+    const go = () => {
+      for (const l of PAN) {
+        if (l.k === "d") offAdd({ fn: "ptg_vente_add", args: Object.assign({ p_iso: iso, p_pid: null, p_fmt: "D", p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_libelle: l.libelle, p_mode: mode }, g) });
+        else offAdd({ fn: "ptg_vente_add", args: Object.assign({ p_iso: iso, p_pid: l.pid, p_fmt: l.fmt, p_lieu: l.lieu, p_qte: l.q, p_prix: l.pr, p_mode: mode }, g) });
+        if (l.c > 0) offAdd({ fn: "ptg_caution_add", args: Object.assign({ p_iso: iso, p_sens: "P", p_mode: mode, p_qte: l.c, p_prix: l.cp }, g) });
+      }
+      if (part) offAdd({ fn: "ptg_vente_add", args: Object.assign({ p_iso: iso, p_pid: null, p_fmt: "T", p_lieu: "B", p_qte: 1, p_prix: e, p_mode: "E", p_libelle: "panier de " + eurIn(tot) + " € : " + eurIn(e) + " € espèces + " + eurIn(c) + " € carte" }, g) });
+      PANLAST = { sig, t: Date.now(), h: hm(new Date()) }; PAN = []; panSave(); renderCaisse();
+    };
+    // Réseau lent : le même panier validé deux fois de suite est presque toujours un doublon → on demande
+    const sig = JSON.stringify([iso, part ? [e, c] : VREG, PAN.map(l => [l.k, l.pid, l.libelle, l.fmt, l.lieu, l.q, l.c, l.pr])]);
+    if (PANLAST && PANLAST.sig === sig && Date.now() - PANLAST.t < 10 * 60000)
+      setTimeout(() => confirmBox("<b>Ce panier vient déjà d'être validé</b> à " + PANLAST.h + ", à l'identique.<br><span style='font-size:15px;color:var(--mut)'>Vérifie le journal avant de le valider une deuxième fois.</span>", go, "Valider quand même"), 50);
+    else go();
   };
 }
 

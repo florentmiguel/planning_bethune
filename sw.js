@@ -1,7 +1,7 @@
 // Planning Événements — fonctionnement sans réseau.
 // Fichiers de l'appli : réseau d'abord (pour recevoir les mises à jour), copie en cache si le réseau manque.
 // Les appels à Supabase ne passent pas par ici : l'appli gère elle-même la file d'attente hors ligne.
-const CACHE = "ptg-v2";
+const CACHE = "ptg-v3";
 const FICHIERS = ["./", "index.html", "config.js", "xlsx.js", "aide.js", "caisse.js", "manifest.webmanifest", "logo.png", "favicon.png", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(FICHIERS.map(f => c.add(f).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())); });

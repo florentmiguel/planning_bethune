@@ -47,7 +47,7 @@ Chacun peut exporter **son détail** (ou celui d'une personne qu'il voit) en .xl
 | Planning | tous | horaires prévus de la semaine, jour par jour (salarié : lui ; responsable : lui + salariés ; admin : tous) |
 | Pointages | responsables, admin | corriger les heures réellement pointées |
 | Horaires | admin | saisir les horaires **prévus** (créneau unique ou fractionné) et copier une semaine |
-| Caisse | responsables, admin | **Compteur** : ventes coupe / bouteille, bar / à emporter, quantité au pavé numérique, prix par événement, caution des verres prise / rendue en espèces ou CB (sans encaissement). **Comptage du soir** : fond, billets, pièces, CB, chèques, stock par cuvée, écart caisse − compteur, contrôle des quantités par le stock, validation, journal Excel |
+| Caisse | responsables, admin | **Espèces** : fond du matin validé (pièces + rouleaux repris de la veille), notes de frais, remise du soir, suivi. **Compteur** : ventes coupe / bouteille, bar / à emporter, quantité au pavé numérique, prix par événement, caution des verres prise / rendue en espèces ou CB (sans encaissement). **Comptage du soir** : fond, billets, pièces, CB, chèques, stock par cuvée, écart caisse − compteur, stock déduit en temps réel (7 coupes = 1 bouteille), corrigé par le comptage du soir ou du matin, validation, journal Excel |
 | Totaux | tous | totaux, détail dépliant, exports Excel |
 | Admin | admin | événements, équipes, comptes, produits (cuvées et prix) |
 
